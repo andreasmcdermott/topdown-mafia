@@ -1,0 +1,51 @@
+import bpy, struct, json, math
+from pathlib import Path
+from mathutils import Vector
+
+root = Path(__file__).resolve().parents[1]
+for file in sorted((root / "models").glob("*.glb")):
+    g = file.read_bytes()
+    d = json.loads(g[20 : 20 + struct.unpack("<I", g[12:16])[0]])
+    tris = sum(d["accessors"][p["indices"]]["count"] // 3 for m in d["meshes"] for p in m["primitives"])
+    print(
+        file.stem,
+        tris,
+        "tris",
+        [
+            (a["name"], len(a["channels"]), d["accessors"][a["samplers"][0]["input"]]["max"])
+            for a in d.get("animations", [])
+        ],
+        flush=True,
+    )
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(file))
+    sc = bpy.context.scene
+    arms = [o for o in sc.objects if o.type == "ARMATURE"]
+    if file.stem in ["Bruno", "Rook", "Nell"]:
+        assert len(arms) == 1 and len(arms[0].pose.bones) == (15 if file.stem == "Bruno" else 16)
+        arm = arms[0]
+        for t in arm.animation_data.nla_tracks:
+            t.mute = True
+        assert len(d["animations"]) == 2
+        for act in bpy.data.actions:
+            ad = arm.animation_data
+            ad.action = act
+            end = int(act.frame_range[1])
+            poses = []
+            for frame in [0, end // 2, end]:
+                sc.frame_set(frame)
+                poses.append([v for b in arm.pose.bones for row in b.matrix for v in row])
+            diff = lambda a, b: max(abs(v - w) for v, w in zip(a, b))
+            print(
+                "motion",
+                act.name,
+                act.frame_range,
+                diff(*poses[:2]),
+                "seam",
+                diff(poses[0], poses[2]),
+                flush=True,
+            )
+            assert diff(*poses[:2]) > 0.005 and diff(poses[0], poses[2]) < 0.001
+    if file.stem in ["Regent", "Lark"]:
+        assert len([o for o in sc.objects if o.type == "MESH"]) == 5
+print("PASS", flush=True)
