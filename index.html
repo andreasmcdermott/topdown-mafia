@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10121a" />
+    <title>Gilt &amp; Lead • The Marlowe</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23e2bc71' d='M16 0 30 16 16 32 2 16Z'/%3E%3Cpath fill='%23131219' d='M16 7 23 16 16 25 9 16Z'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <canvas id="game" aria-label="Gilt and Lead 3D game"></canvas>
+    <div id="vignette"></div>
+    <div id="timewash"></div>
+    <canvas id="marks"></canvas>
+    <div id="loading">
+      <div class="diamond"></div>
+      <p>Loading Port Mercy</p>
+    </div>
+    <section id="home" hidden>
+      <div class="menu">
+        <div class="city"><i></i>Port Mercy &nbsp;•&nbsp; 1929<i></i></div>
+        <h1>
+          GILT<span><b></b><em>&amp;</em><b></b></span>LEAD
+        </h1>
+        <button class="primary" data-action="play"><span>Start game</span> <i class="arrow"></i></button>
+        <button class="secondary" data-action="how">
+          <svg viewBox="0 0 28 20">
+            <path
+              d="M6 4Q4 4 3 8L1 15Q1 19 5 17L10 13H18L23 17Q27 19 27 15L25 8Q24 4 22 4H6ZM8 6V11M5.5 8.5H10.5M18 9H20M21 7H23"
+            /></svg
+          >Controls
+        </button>
+      </div>
+    </section>
+    <div id="tools" hidden>
+      <button id="audio" aria-label="Toggle sound" title="Sound" data-action="audio">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9H7L12 5V19L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19" />
+          <path class="slash" d="M3 3L22 22" />
+        </svg>
+      </button>
+      <button id="full" aria-label="Toggle fullscreen" title="Fullscreen" data-action="full">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15" /></svg>
+      </button>
+    </div>
+    <section id="hud" hidden>
+      <div class="objective">
+        <div class="eyebrow" id="room"></div>
+        <strong>Clear the Marlowe</strong>
+        <div id="tally"></div>
+      </div>
+      <div id="rounds">
+        <div class="eyebrow" id="gun"></div>
+        <div id="ammo"></div>
+        <div id="empty" hidden>Empty · Find a drop</div>
+      </div>
+      <div id="abilities">
+        <div id="dodge"><span id="stride">»</span> Dodge <kbd id="dodgekey">Space</kbd></div>
+        <div id="slow"><span id="clock">◷</span> Bullet time <kbd id="slowkey">Shift</kbd></div>
+      </div>
+      <div id="take" hidden></div>
+      <div id="hint" hidden></div>
+      <button class="pause" data-action="pause" aria-label="Pause game">Ⅱ</button>
+    </section>
+    <section id="overlay" hidden>
+      <div class="modal">
+        <div id="chapter" class="city"><i></i><span>The Marlowe</span><i></i></div>
+        <h2 id="headline"></h2>
+        <p id="description"></p>
+        <div id="manual" hidden>
+          <table>
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>Keyboard / Mouse</th>
+                <th>Gamepad</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Move</td>
+                <td>W A S D</td>
+                <td>Left stick</td>
+              </tr>
+              <tr>
+                <td>Aim</td>
+                <td>Mouse</td>
+                <td>Right stick</td>
+              </tr>
+              <tr>
+                <td>Fire</td>
+                <td>Left click</td>
+                <td>RT / R2</td>
+              </tr>
+              <tr>
+                <td>Throw to stun</td>
+                <td>Right click</td>
+                <td>RB / R1</td>
+              </tr>
+              <tr>
+                <td>Dodge / vault</td>
+                <td>WASD + Space</td>
+                <td>Left stick + A / Cross</td>
+              </tr>
+              <tr>
+                <td>Bullet time · hold</td>
+                <td>Shift</td>
+                <td>LT / L2</td>
+              </tr>
+              <tr>
+                <td>Pick up / steal</td>
+                <td>E</td>
+                <td>X / Square</td>
+              </tr>
+              <tr>
+                <td>Pause</td>
+                <td>Esc</td>
+                <td>Start</td>
+              </tr>
+              <tr>
+                <td>Restart</td>
+                <td>Backspace</td>
+                <td>Y / Triangle</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            One shot kills. Throw to stun, then move close to steal or recover a weapon. You can see, shoot
+            and dodge over tables. Pillars and shelves provide cover.
+          </p>
+        </div>
+        <div id="options"></div>
+      </div>
+    </section>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

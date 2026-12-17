@@ -1,0 +1,893 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Game, STEP, STUN_SECONDS, dist, dodgePose } from '../src/sim.js'
+import { roomAt, rooms, bounds, rect } from '../src/level.js'
+
+function advance(game, seconds, input = {}) {
+  for (let i = 0; i < Math.round(seconds / STEP); i++) game.tick(input)
+}
+function put(o, x, y, yaw = 0) {
+  Object.assign(o, { x, y, yaw })
+  return o
+}
+function isolate(g, e) {
+  g.enemies = [e]
+  g.actors = [g.player, e]
+}
+
+test('patrols stay in their rooms and visit every waypoint while sentries hold their posts', () => {
+  const g = new Game()
+  assert.ok(g.enemies.some((e) => e.path.length === 1))
+  const visited = g.enemies.map(() => new Set())
+  for (const e of g.enemies)
+    for (const p of e.path) assert.ok(g.clear(p, p, true), 'bad waypoint for guard ' + e.id)
+  for (let i = 0; i < 36 / STEP; i++) {
+    g.tick({})
+    g.enemies.forEach((e, index) => {
+      assert.equal(e.state, 'patrol')
+      assert.equal(roomAt(e), roomAt(e.path[0]), 'left room ' + e.id)
+      if (e.path.length === 1) assert.equal(dist(e, e.path[0]), 0)
+      visited[index].add(e.leg)
+    })
+  }
+  g.enemies.forEach((e, i) => assert.equal(visited[i].size, e.path.length, 'patrol ' + e.id))
+})
+
+test('every door stops vision and projectiles, opens on approach from both sides and closes again', () => {
+  const g = new Game()
+  g.actors = [g.player]
+  g.enemies = []
+  for (const d of g.doors) {
+    const side = (t) => ({ x: d.x + (d.v ? t : 0), y: d.y + (d.v ? 0 : t) })
+    for (const sign of [-1, 1]) {
+      const start = side(1.94 * sign),
+        end = side(-1.94 * sign)
+      Object.assign(g.player, start)
+      g.updateDoors(2)
+      assert.equal(g.clear(start, end), false)
+      g.shot(
+        {
+          x: start.x,
+          y: start.y,
+          owner: g.player,
+          age: 0,
+          dir: Math.atan2(end.y - start.y, end.x - start.x),
+          speed: 32,
+        },
+        0.123,
+      )
+      assert.equal(g.events.at(-1).kind, 'door', JSON.stringify(d))
+      advance(g, 0.8, { x: d.v ? -sign : 0, y: d.v ? 0 : -sign })
+      assert.ok(dist(g.player, end) < 0.22, JSON.stringify({ start, end, x: g.player.x, y: g.player.y }))
+      assert.equal(d.open, 1)
+      assert.ok(g.clear(start, end))
+      advance(g, 1.6)
+      assert.equal(d.open, 0)
+    }
+  }
+})
+test('closed doors, walls and rear field mask the player while a card table does not', () => {
+  const g = new Game(),
+    e = g.enemies[0],
+    p = g.player
+  put(e, 6, 8, Math.PI / 2)
+  put(p, 6, 12)
+  assert.ok(!g.canSee(e))
+  g.doors[4].open = 1
+  g.doors[4].hold = 1
+  g.updateDoors(0)
+  assert.ok(g.canSee(e))
+  put(e, 7.96, 8, Math.PI / 2)
+  put(p, 7.96, 12)
+  assert.ok(!g.canSee(e))
+  put(e, 3.32, 6.1, -Math.PI / 2)
+  put(p, 3.32, 2.2)
+  assert.ok(g.canSee(e))
+  assert.ok(!g.clear(p, e, true))
+  put(e, 6, 6, -Math.PI / 2)
+  put(p, 6, 8)
+  assert.ok(!g.canSee(e))
+  put(p, 6, 4)
+  assert.ok(g.canSee(e))
+})
+test('only guards in the same room hear a shot, even with every door open', () => {
+  const g = new Game()
+  for (const door of g.doors) door.open = 1
+  g.updateDoors(0)
+  for (const [i, r] of rooms.entries()) {
+    const from = { x: r.x + r.w / 2, y: r.y + r.h / 2 }
+    for (const e of g.enemies) e.state = 'patrol'
+    g.sound(from, g.player)
+    for (const e of g.enemies) {
+      const heard = roomAt(e) === i
+      assert.equal(e.state, heard ? 'investigate' : 'patrol')
+      if (heard) assert.deepEqual(e.goal, from)
+    }
+  }
+})
+test('a patrolling guard investigates a local noise and returns to patrol', () => {
+  const g = new Game(),
+    e = g.enemies[0]
+  isolate(g, e)
+  const from = { x: 6, y: 3 }
+  g.sound(from, g.player)
+  put(g.player, 30, 6)
+  const states = new Set(),
+    rooms = new Set()
+  for (let i = 0; i < 18 / STEP; i++) {
+    g.tick({})
+    states.add(e.state)
+    rooms.add(roomAt(e))
+  }
+  assert.deepEqual([...rooms], [0])
+  assert.ok(states.has('search'))
+  assert.equal(e.state, 'patrol')
+  assert.equal(roomAt(e), 0)
+})
+test('enemy telegraphs a shot, then one hit ends the run', () => {
+  const g = new Game(),
+    e = g.enemies[1]
+  isolate(g, e)
+  put(e, 6, 12, Math.PI / 2)
+  put(g.player, 6, 16)
+  advance(g, 0.5)
+  assert.equal(e.state, 'attack')
+  assert.ok(e.aim > 0.5)
+  assert.equal(g.shots.length, 0)
+  advance(g, 0.9)
+  assert.equal(g.status, 'dead')
+  assert.ok(!g.player.alive)
+  assert.equal(g.events.filter((e) => e.type === 'blood').length, 1)
+})
+test('one hit kills, drops exact remaining rounds, and swap replaces instead of adding', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[1]
+  put(p, 6.2, 17)
+  put(e, 6.2, 14, Math.PI / 2)
+  e.ammo = 9
+  g.tick({ yaw: -Math.PI / 2, fire: true })
+  advance(g, 0.18)
+  assert.ok(!e.alive)
+  assert.equal(p.ammo, 15)
+  assert.equal(g.drops.length, 1)
+  assert.equal(g.drops[0].ammo, 9)
+  assert.equal(g.drops[0].gun, 'Orchestra')
+  g.tick({ pick: true })
+  assert.equal(p.gun, 'Twins')
+  advance(g, 0.42, { y: -1 })
+  g.tick({ pick: true })
+  assert.equal(p.gun, 'Orchestra')
+  assert.equal(p.ammo, 9)
+  assert.equal(g.drops.length, 0)
+  assert.ok(g.events.some((e) => e.type === 'equip'))
+})
+test('a single pellet can finish the level, with one drop per victim', () => {
+  const g = new Game(),
+    e = g.enemies[0]
+  isolate(g, e)
+  put(e, 6.55, 14)
+  g.player.gun = 'Duet'
+  g.tick({ fire: true, yaw: -Math.PI / 2 })
+  advance(g, 0.3)
+  assert.equal(g.status, 'won')
+  assert.equal(g.drops.length, 1)
+  assert.equal(g.events.filter((e) => e.type === 'blood').length, 1)
+})
+test('cover blocks a shot, breakable furniture produces debris and opens a clear lane', () => {
+  const g = new Game(),
+    p = g.player
+  put(p, 2.3, 12.56)
+  g.tick({ fire: true, yaw: -Math.PI / 2 })
+  advance(g, 0.16)
+  assert.ok(g.events.some((e) => e.type === 'impact' && e.kind === 'planter'))
+  assert.ok(g.events.some((e) => e.type === 'smash'))
+  assert.ok(g.clear(p, { x: 2.3, y: 10.48 }))
+  put(p, 6.55, 16)
+  p.cool = 0
+  g.tick({ fire: true, yaw: Math.PI / 2 })
+  advance(g, 0.23)
+  assert.ok(g.events.some((e) => e.type === 'impact' && e.kind === 'wall'))
+})
+test('holding fire cannot replenish ammunition', () => {
+  const g = new Game()
+  g.actors = [g.player]
+  g.enemies = []
+  advance(g, 3, { fire: true, yaw: Math.PI / 2 })
+  assert.equal(g.player.ammo, 0)
+  assert.equal(g.events.filter((e) => e.type === 'fire').length, 16)
+  advance(g, 3, { pick: true })
+  assert.equal(g.player.ammo, 0)
+})
+test('bullet time slows actors and projectiles without delaying aim input', () => {
+  const g = new Game(),
+    h = new Game()
+  for (const o of [g, h]) o.tick({ fire: true, yaw: Math.PI / 2 })
+  advance(g, 0.05, { slow: true, x: 1, yaw: 0.25 })
+  advance(h, 0.05, { x: 1, yaw: 0.25 })
+  assert.equal(g.player.yaw, 0.25)
+  assert.ok(g.shots[0].age < h.shots[0].age * 0.4)
+  assert.ok(dist(g.player, { x: 6.55, y: 17.26 }) < dist(h.player, { x: 6.55, y: 17.26 }) * 0.3)
+  assert.ok(g.slow)
+  g.tick({})
+  assert.ok(!g.slow)
+})
+
+test('sliding against both sides of partition walls cannot teleport a player', () => {
+  const g = new Game()
+  g.enemies = []
+  g.actors = [g.player]
+  for (const direction of [-1, 1]) {
+    put(g.player, 24 + direction * 1.12, 6.05)
+    for (let i = 0; i < 75; i++) {
+      const previous = { ...g.player }
+      g.tick({ x: -direction, y: 1 })
+      assert.ok(dist(g.player, previous) < 0.04)
+      assert.ok(Math.abs(g.player.x - 24) >= 0.5199)
+    }
+  }
+})
+
+test('full level can be cleared with movement, dodges, aim, fire, time control and dropped weapons', () => {
+  const g = new Game(),
+    visited = new Set()
+  const p = g.player
+  const route = [
+    [6.15, 5],
+    [6, 0],
+    [6, -5],
+    [7.8, -6.5],
+    [10.8, -6.5],
+    [13.4, -6.5],
+    [18, -6.5],
+    [20, -4],
+    [21.9, -1.5],
+    [22, 4.95],
+    [18, 5.28],
+    [18, 11.2],
+    [18, 15],
+    [22.96, 15.4],
+    [25.59, 15.9],
+    [30, 15.83],
+    [30, 6.2],
+    [33.3, 6],
+    [39.3, 6],
+    [39.3, 16],
+    [49, 16],
+    [49, 7],
+    [49, -4.7],
+    [45, -4.7],
+    [40, -5],
+    [32, -5],
+    [27, -5],
+  ]
+  let index = 0,
+    wait = 0,
+    swapped = 0
+  for (let i = 0; i < 55 / STEP && g.status === 'playing'; i++) {
+    const [x, y] = route[index % route.length]
+    const len = Math.hypot(x - p.x, y - p.y)
+    if (len < 0.143) {
+      index++
+      continue
+    }
+    const target = g.enemies
+      .filter((a) => a.alive && g.clear(p, a) && dist(a, p) < 7.6)
+      .sort((a, b) => dist(a, p) - dist(b, p))[0]
+    const input = { x: (x - p.x) / len, y: (y - p.y) / len, slow: i < 600 }
+    // With the office pillar gone, the last guard is visible from the doorway.
+    // Enter the last room before finishing the run so the route exercises all 13.
+    if (target && (visited.size < rooms.length - 1 || visited.has(roomAt(target)))) {
+      input.yaw = Math.atan2(target.y - p.y, target.x - p.x)
+      if (g.time > wait && !p.cool && p.ammo) {
+        input.fire = true
+        wait = g.time + 0.294
+      }
+    }
+    if (g.near && g.near.ammo > 0 && (p.ammo <= 3 || !swapped || g.near.ammo > p.ammo)) {
+      input.pick = true
+      swapped++
+    }
+    if (!p.dodgeCool && g.shots.some((s) => s.owner.id && dist(p, s) < 3)) {
+      input.dodge = true
+      input.x = 1
+      input.y = 0
+    }
+    g.tick(input)
+
+    visited.add(roomAt(p))
+  }
+  assert.equal(g.status, 'won')
+  assert.equal(visited.size, rooms.length)
+  assert.ok(g.events.some((e) => e.type === 'dodge'))
+  assert.ok(g.events.some((e) => e.type === 'equip'))
+  assert.equal(g.events.filter((e) => e.type === 'blood').length, g.enemies.length)
+})
+
+test('low furniture blocks feet and navigation but tall cover also stops sight, shots and throws', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[0]
+  isolate(g, e)
+  for (const kind of [
+    'desk',
+    'bar',
+    'pool',
+    'rugTable',
+    'sofa',
+    'column',
+    'shelf',
+    'wall',
+    'piano',
+    'crate',
+    'planter',
+  ]) {
+    const tall = ['column', 'shelf', 'wall', 'piano', 'crate', 'planter'].includes(kind)
+    g.solid = [rect(6, 14, 1, 0.9, kind)]
+    g.updateDoors(0)
+    put(p, 6, 16, -Math.PI / 2)
+    put(e, 6, 12, Math.PI / 2)
+    assert.equal(g.canSee(e), !tall, kind)
+    assert.equal(g.clear(p, e, true), false, kind)
+    for (const owner of [p, e]) {
+      const s = { owner, x: owner.x, y: owner.y, dir: owner.yaw, speed: 32, age: 0 }
+      const hit = g.trace(s, 0.14)
+      assert.equal(hit, tall ? g.solid[0] : owner === p ? e : p, kind)
+    }
+    const s = { owner: p, x: p.x, y: p.y, dir: p.yaw, speed: 16, age: 0 }
+    assert.equal(g.trace(s, 0.3), tall ? g.solid[0] : e, kind)
+  }
+  g.solid = [rect(6, 14, 1, 0.9, 'pool')]
+  g.actors = [p]
+  g.enemies = []
+  advance(g, 0.7, { y: -1 })
+  assert.ok(p.y > 14.8)
+})
+
+test('a throw across a table interrupts the first guard, preserves ammo and ends in a recoverable drop', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[0]
+  isolate(g, e)
+  put(p, 3.32, 6.1, -Math.PI / 2)
+  put(e, 3.32, 2.2, Math.PI / 2)
+  advance(g, 0.36)
+  assert.equal(e.state, 'attack')
+  assert.ok(e.aim > 0)
+  const rounds = e.ammo
+  g.tick({ throw: true, fire: true })
+  assert.equal(g.throws.length, 1)
+  assert.equal(p.gun, null)
+  advance(g, 0.27, { fire: true, throw: true })
+  assert.equal(e.state, 'stunned')
+  assert.equal(e.alive, true)
+  assert.equal(e.seen, false)
+  assert.equal(g.canSee(e), false)
+  assert.equal(e.aim, 0)
+  assert.equal(g.drops.length, 1)
+  assert.equal(g.drops[0].gun, 'Twins')
+  assert.equal(g.drops[0].ammo, 16)
+  assert.ok(dist(g.drops[0], e) < 0.81)
+  assert.equal(g.events.filter((ev) => ev.type === 'stun').length, 1)
+  assert.equal(
+    g.events.some((ev) => ev.type === 'blood' || ev.type === 'fire'),
+    false,
+  )
+  const before = { ...e }
+  g.sound(p, p)
+  advance(g, STUN_SECONDS - 0.25)
+  assert.equal(e.state, 'stunned')
+  assert.equal(dist(before, e), 0)
+  assert.equal(e.ammo, rounds)
+  assert.equal(g.status, 'playing')
+  advance(g, 0.35)
+  assert.equal(e.state, 'attack')
+  assert.ok(e.aim < 0.5)
+  put(p, e.x, e.y + 0.5)
+  g.tick({ pick: true })
+  assert.equal(p.gun, 'Twins')
+  assert.equal(p.ammo, 16)
+  assert.equal(g.drops.length, 0)
+})
+
+test('a miss at a pillar lands in reach, stays silent and can be picked up and rethrown empty', () => {
+  const g = new Game(),
+    p = g.player
+  put(p, 9.7, 15.57, -Math.PI / 2)
+  p.ammo = 0
+  g.tick({ throw: true })
+  advance(g, 0.25)
+  assert.equal(g.throws.length, 0)
+  assert.equal(g.drops.length, 1)
+  assert.ok(g.drops[0].y > 14.19)
+  assert.ok(g.near)
+  assert.ok(g.enemies.every((e) => e.state === 'patrol'))
+  g.tick({ pick: true })
+  assert.equal(p.ammo, 0)
+  assert.equal(p.gun, 'Twins')
+  g.tick({ throw: true, yaw: Math.PI })
+  advance(g, 0.6)
+  assert.equal(g.drops.length, 1)
+  assert.equal(g.drops[0].ammo, 0)
+  assert.ok(g.drops[0].x < 2)
+})
+
+test('a thrown replacement has a distinct ID and cannot pass through closed doors', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[1]
+  put(p, 6, 12.25, -Math.PI / 2)
+  put(e, 6.3, 12.25)
+  e.ammo = 7
+  g.kill(e, 0)
+  g.tick({ pick: true })
+  assert.equal(p.gun, 'Orchestra')
+  g.tick({ throw: true })
+  advance(g, 0.22)
+  assert.equal(g.throws.length, 0)
+  assert.equal(g.drops[0].id, e.id)
+  assert.equal(g.drops[0].gun, 'Orchestra')
+  assert.equal(g.drops[0].ammo, 7)
+  assert.ok(g.drops[0].y > 10)
+  assert.equal(g.enemies[0].stun, 0)
+})
+test('bullet time slows a throw and stun, and guards lose track of a player who leaves', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[0]
+  isolate(g, e)
+  put(e, 6.55, 14, Math.PI / 2)
+  g.tick({ throw: true, slow: true })
+  advance(g, 0.35, { slow: true })
+  assert.equal(g.throws.length, 1)
+  advance(g, 0.5, { slow: true })
+  assert.equal(e.state, 'stunned')
+  put(p, 30, 7)
+  advance(g, 3, { slow: true })
+  assert.equal(e.state, 'stunned')
+  advance(g, 1.8)
+  assert.equal(e.state, 'investigate')
+  assert.deepEqual(e.goal, { x: 6.55, y: 17.26 })
+})
+
+test('a disarmed guard routes around a low table while keeping the player in sight', () => {
+  const g = new Game(),
+    e = g.enemies[0]
+  isolate(g, e)
+  put(g.player, 3.32, 6.1, -Math.PI / 2)
+  put(e, 3.32, 2.2, Math.PI / 2)
+  e.gun = null
+  e.ammo = 0
+  advance(g, 1.45)
+  assert.ok(Math.abs(e.x - 3.32) > 1.49)
+  assert.equal(e.seen, true)
+  advance(g, 2)
+  assert.equal(g.status, 'dead')
+})
+
+test('a throw stuns only the nearest guard even if the farther one updates first', () => {
+  const g = new Game(),
+    [far, near] = g.enemies
+  put(far, 6.55, 11.8, Math.PI / 2)
+  put(near, 6.55, 14, Math.PI / 2)
+  g.tick({ throw: true })
+  advance(g, 0.45)
+  assert.equal(near.state, 'stunned')
+  assert.equal(far.state, 'attack')
+  assert.equal(g.drops.length, 1)
+})
+
+test('stealing takes priority over a closer drop, transfers the remaining rounds once and leaves the guard unarmed', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[1]
+  isolate(g, e)
+  put(e, p.x, 14, Math.PI / 2)
+  e.ammo = 6
+  g.tick({ throw: true })
+  advance(g, 0.4, { y: -1 })
+  assert.equal(e.state, 'stunned')
+  const thrown = g.drops[0]
+  assert.ok(dist(p, thrown) < dist(p, e))
+  assert.equal(g.near, e)
+  g.tick({ pick: true })
+  assert.equal(p.gun, 'Orchestra')
+  assert.equal(p.ammo, 6)
+  assert.equal(p.weaponId, e.id)
+  assert.equal(e.gun, null)
+  assert.equal(e.ammo, 0)
+  assert.ok(e.stun > 0)
+  assert.equal(g.near, thrown)
+  assert.deepEqual(g.drops, [thrown])
+  put(p, p.x, 18, -Math.PI / 2)
+  advance(g, STUN_SECONDS + 0.4)
+  assert.equal(e.state, 'attack')
+  assert.ok(e.speed > 0)
+  assert.equal(g.shots.length, 0)
+  g.tick({ fire: true })
+  advance(g, 0.2)
+  assert.equal(g.status, 'won')
+  assert.equal(p.ammo, 5)
+  assert.deepEqual(g.drops, [thrown])
+})
+
+test('stealing requires a nearby, reachable guard who is still stunned', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[0]
+  isolate(g, e)
+  put(e, p.x, 14, Math.PI / 2)
+  p.ammo = 0
+  g.tick({ throw: true })
+  advance(g, 0.3)
+  g.tick({ pick: true })
+  assert.equal(p.gun, null)
+  put(p, e.x, 15.4)
+  g.solid.push(rect(e.x, 14.7, 1, 0.5, 'desk'))
+  g.tick({ pick: true })
+  assert.equal(p.gun, null)
+  assert.equal(g.near, null)
+  g.solid.pop()
+  g.tick({})
+  assert.equal(g.near, e)
+  advance(g, STUN_SECONDS)
+  assert.equal(e.stun, 0)
+  assert.equal(g.near, g.drops[0])
+  g.tick({ pick: true })
+  assert.equal(p.gun, 'Twins')
+  assert.equal(e.gun, 'Duet')
+})
+
+test('an empty throw can be exchanged for a loaded weapon and the stolen weapon can be thrown again', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[0]
+  isolate(g, e)
+  put(e, p.x, 14, Math.PI / 2)
+  p.ammo = 0
+  e.ammo = 1
+  g.tick({ throw: true })
+  advance(g, 0.45, { y: -1 })
+  g.tick({ pick: true })
+  assert.equal(p.gun, 'Duet')
+  assert.equal(p.ammo, 1)
+  g.tick({ throw: true })
+  advance(g, 0.2)
+  assert.equal(g.drops.length, 2)
+  assert.equal(g.near.gun, 'Duet')
+  assert.equal(g.near.id, e.id)
+  assert.equal(g.near.ammo, 1)
+  assert.equal(e.gun, null)
+})
+
+test('posted guards turn to local sounds, return to facing and engage without moving', () => {
+  for (const i of [3, 6]) {
+    const g = new Game(),
+      e = g.enemies[i],
+      post = e.path[0]
+    isolate(g, e)
+    g.sound({ x: e.x + 2, y: e.y }, g.player)
+    advance(g, 1)
+    assert.equal(e.state, 'search')
+    assert.ok(Math.abs(e.yaw) < 0.001)
+    assert.equal(dist(e, post), 0)
+    advance(g, 3)
+    assert.equal(e.state, 'patrol')
+    assert.ok(Math.abs(e.yaw - e.postYaw) < 0.001)
+    put(g.player, e.x, 6)
+    advance(g, 0.95)
+    assert.equal(e.state, 'attack')
+    assert.ok(g.events.some((event) => event.type === 'fire'))
+    assert.equal(dist(e, post), 0)
+  }
+})
+
+test('directional dodge has a fixed range, independent aim and a cooldown in game time', () => {
+  for (const slow of [false, true]) {
+    const g = new Game(),
+      p = g.player,
+      start = { ...p }
+    g.tick({ dodge: true })
+    assert.equal(p.dodgeCool, 0)
+    g.tick({ dodge: true, slow, x: 1, y: -1, yaw: Math.PI })
+    assert.ok(p.evading)
+    assert.equal(p.yaw, Math.PI)
+    advance(g, slow ? 1.25 : 0.36, { slow })
+    assert.equal(p.dodge, 0)
+    assert.equal(p.evading, false)
+    assert.ok(Math.abs(dist(start, p) - 2.7) < 0.001)
+    assert.ok(Math.abs(p.x - start.x + p.y - start.y) < 0.001)
+    g.tick({ dodge: true, x: -1, slow })
+    assert.equal(p.dodge, 0)
+    advance(g, slow ? 2 : 0.6, { slow })
+    g.tick({ dodge: true, x: -1, slow })
+    assert.ok(p.dodge > 0)
+  }
+})
+
+test('a dodge crosses the lobby desk but stops at the exterior wall', () => {
+  const g = new Game(),
+    p = g.player
+  put(p, 4.1, 16)
+  g.tick({ dodge: true, y: -1 })
+  advance(g, 1)
+  assert.ok(p.y < 13.43 && p.y > 13)
+  assert.ok(g.clear(p, p, true))
+  put(p, 6.55, 18.8)
+  g.tick({ dodge: true, y: 1 })
+  advance(g, 0.5)
+  assert.ok(p.y <= 19.48 && p.y > 19.47)
+})
+
+test('shots pass through during the leap and are lethal on landing', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[0]
+  const shot = () => ({ x: p.x - 0.5, y: p.y, dir: 0, speed: 14, owner: e, age: 0 })
+  g.tick({ dodge: true, y: -1 })
+  const first = shot()
+  assert.ok(g.shot(first, 0.08))
+  assert.ok(p.alive)
+  advance(g, 0.26)
+  assert.ok(p.dodge > 0)
+  assert.equal(g.shot(shot(), 0.08), false)
+  assert.equal(g.status, 'dead')
+})
+
+test('floor plan fills the hotel, with reachable rooms and varied groups', () => {
+  const g = new Game()
+  for (let x = bounds.left + 0.5; x < bounds.right; x++) {
+    for (let y = bounds.top + 0.5; y < bounds.bottom; y++) {
+      const covering = rooms.filter((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+      assert.equal(covering.length, 1, 'floor coverage at ' + [x, y])
+      assert.equal(rooms[roomAt({ x, y })], covering[0])
+    }
+  }
+  const counts = rooms.map((r, i) => g.enemies.filter((e) => roomAt(e) === i).length)
+  assert.equal(counts[roomAt(g.player)], 0)
+  assert.deepEqual([...new Set(counts)].sort(), [0, 1, 2, 3, 4])
+  assert.ok(new Set(rooms.map((r) => r.w * r.h)).size >= 6)
+  const visited = new Set([roomAt(g.player)])
+  for (const e of g.enemies) {
+    let from = g.player
+    for (const to of g.route(from, e)) {
+      assert.ok(g.clear(from, to, true), 'unreachable guard ' + e.id)
+      from = to
+    }
+    visited.add(roomAt(e))
+  }
+  assert.equal(visited.size, rooms.length)
+})
+
+// Let shots leave the test arena so we can observe consecutive attack cycles.
+function guardDrill(index) {
+  const g = new Game(),
+    e = g.enemies[index]
+  isolate(g, e)
+  put(e, 6.55, 12, Math.PI / 2)
+  g.shot = () => false
+  return { g, e, shots: () => g.events.filter((event) => event.type === 'fire') }
+}
+
+test('Nell empties the Duet, pauses to reload, then aims again while the player stays limited', () => {
+  const { g, e, shots } = guardDrill(0)
+  assert.equal(g.player.ammo, 16)
+  assert.equal(e.ammo, 2)
+  advance(g, 2.1)
+  assert.equal(shots().length, 2)
+  assert.equal(e.ammo, 0)
+  assert.ok(e.reload > 1)
+  const remaining = e.reload
+  advance(g, 0.5, { slow: true })
+  assert.ok(Math.abs(remaining - e.reload - 0.135) < 0.001)
+  advance(g, e.reload + 0.1)
+  assert.equal(e.ammo, 2)
+  assert.equal(shots().length, 2)
+  advance(g, 2.1)
+  assert.equal(shots().length, 4)
+  assert.ok(e.reload > 0)
+  g.kill(e, 0)
+  assert.equal(g.drops[0].ammo, 0)
+})
+
+test('Bruno fires a sustained sweeping stream after a warning, then reloads all 40 rounds', () => {
+  const { g, e, shots } = guardDrill(1)
+  assert.equal(e.ammo, 40)
+  advance(g, 0.6)
+  assert.equal(shots().length, 0)
+  advance(g, 1.2)
+  assert.ok(shots().length >= 10)
+  assert.ok(Math.max(...shots().map((s) => s.yaw)) - Math.min(...shots().map((s) => s.yaw)) > 0.3)
+  advance(g, 3)
+  assert.equal(shots().length, 40)
+  assert.equal(e.ammo, 0)
+  assert.ok(e.reload > 2)
+  advance(g, e.reload + 0.2)
+  assert.equal(e.ammo, 40)
+  advance(g, 1)
+  assert.ok(shots().length > 40)
+})
+
+test('breaking sight interrupts sustained fire and requires another warning', () => {
+  const { g, e, shots } = guardDrill(1)
+  advance(g, 1.3)
+  const n = shots().length
+  assert.ok(n > 3)
+  put(g.player, 3, 7)
+  advance(g, 0.21)
+  assert.equal(e.burst, 0)
+  put(g.player, 6.55, 17.26)
+  advance(g, 0.45)
+  assert.equal(shots().length, n)
+  advance(g, 0.6)
+  assert.ok(shots().length > n)
+})
+
+test('a stun pauses a reload and stealing cancels it without granting fresh rounds', () => {
+  const { g, e } = guardDrill(0)
+  advance(g, 2.1)
+  const timer = e.reload
+  assert.ok(timer > 0)
+  g.tick({ throw: true, yaw: -Math.PI / 2 })
+  advance(g, 0.45)
+  assert.ok(e.stun > 0)
+  const paused = e.reload
+  advance(g, 0.4)
+  assert.equal(e.reload, paused)
+  put(g.player, e.x + 0.3, e.y)
+  g.drops = []
+  g.tick({ pick: true })
+  assert.equal(e.gun, null)
+  assert.equal(e.reload, 0)
+  assert.equal(g.player.gun, 'Duet')
+  advance(g, 2)
+  assert.equal(g.player.ammo, 0)
+  assert.equal(e.ammo, 0)
+})
+
+test('dual pistol shots alternate at the hands and reach the same mouse or gamepad reticle', () => {
+  for (const yaw of [0, Math.PI / 4, -Math.PI / 2, Math.PI]) {
+    const g = new Game(),
+      p = g.player
+    put(p, 6.5, 16, yaw)
+    for (let i = 0; i < 4; i++) {
+      const range = i < 2 ? 2.25 : 4
+      const c = Math.cos(yaw),
+        s = Math.sin(yaw)
+      const target = { x: p.x + range * c, y: p.y + range * s }
+      g.fire(p, yaw, i < 2 ? target : undefined)
+      const shot = g.shots.at(-1)
+      const flash = g.events.findLast((e) => e.type === 'fire')
+      assert.equal(dist(shot, flash), 0)
+      assert.equal(shot.age, 0)
+      const dx = shot.x - p.x,
+        dy = shot.y - p.y
+      assert.ok(Math.abs(dx * c + dy * s - 0.721) < 0.001)
+      assert.ok(Math.abs(dy * c - dx * s - (i % 2 ? -0.285 : 0.285)) < 0.001)
+      const travel = dist(shot, target)
+      assert.ok(
+        dist({ x: shot.x + travel * Math.cos(shot.dir), y: shot.y + travel * Math.sin(shot.dir) }, target) <
+          1e-6,
+      )
+      g.fire(p, yaw) // A cooldown rejection must not switch hands.
+      assert.equal(g.shots.length, i + 1)
+      p.cool = 0
+    }
+  }
+})
+
+test('a pistol pressed against a wall or guard cannot launch past it', () => {
+  const g = new Game(),
+    p = g.player,
+    e = g.enemies[0]
+  put(p, 4, 10.6)
+  g.fire(p, -Math.PI / 2)
+  assert.equal(g.shots.length, 0)
+  const hit = g.events.find((e) => e.type === 'impact')
+  assert.equal(hit.kind, 'wall')
+  assert.equal(
+    dist(
+      g.events.find((e) => e.type === 'fire'),
+      hit,
+    ),
+    0,
+  )
+  put(p, 6, 15)
+  put(e, 6.72, 15)
+  p.cool = 0
+  g.fire(p, 0)
+  assert.equal(g.shots.length, 0)
+  assert.equal(e.alive, false)
+})
+
+test('the east side of the Private Office desk is walkable from the doorway to the back aisle', () => {
+  const g = new Game(),
+    p = g.player
+  g.enemies = []
+  g.actors = [p]
+  put(p, 34.85, -5)
+  advance(g, 0.66, { y: -1 })
+  assert.ok(p.y < -8)
+  advance(g, 0.6, { x: -1 })
+  assert.ok(p.x < 32.1)
+  assert.ok(g.clear(p, p, true))
+})
+
+test('a vault clears low furniture, preserves aim and lands on free floor in normal and slow time', () => {
+  for (const slow of [false, true]) {
+    const g = new Game(),
+      p = g.player
+    g.enemies = []
+    g.actors = [p]
+    for (const [kind, x, y] of [
+      ['desk', 4.1, 16],
+      ['pool', 15.63, 15.5],
+      ['rugTable', 3.32, 6.1],
+      ['bar', 17.5, 4.8],
+    ]) {
+      put(p, x, y)
+      const obstacle = g.solid.find((r) => r.kind === kind && r.x === x)
+      p.dodgeCool = 0
+      g.tick({ y: -1, dodge: true, slow })
+      assert.ok(p.vault, kind)
+      const landing = y - p.vault.distance
+      advance(g, slow ? 0.57 : 0.155, { x: 1, yaw: 0, slow })
+      assert.ok(p.evading && p.vault)
+      assert.ok(dodgePose(p).rise > 1.2)
+      assert.equal(p.yaw, 0)
+      assert.equal(p.x, x)
+      advance(g, slow ? 0.7 : 0.18, { slow })
+      assert.equal(p.vault, null)
+      assert.equal(p.y, landing)
+      assert.ok(p.y < obstacle.y - obstacle.h / 2 - 0.36, kind)
+      assert.ok(g.clear(p, p, true), kind)
+      assert.ok(p.dodgeCool > 0)
+    }
+  }
+})
+
+test('diagonal vaults follow the takeoff direction and only clear one reachable obstacle', () => {
+  const g = new Game(),
+    p = g.player
+  g.enemies = []
+  g.actors = [p]
+  for (const [kind, block, canCross] of [
+    ['desk', null, true],
+    ['sofa', null, true],
+    ['desk', rect(6, 13, 3, 0.5, 'column'), false],
+    ['desk', rect(6, 13, 3, 0.5, 'sofa'), false],
+  ]) {
+    g.solid = [rect(6, 14.5, 4, 1, kind)]
+    if (block) g.solid.push(block)
+    put(p, 5, 15.6)
+    p.dodgeCool = 0
+    g.tick({ dodge: true, x: 1, y: -1 })
+    assert.equal(!!p.vault, canCross)
+    advance(g, 0.4)
+    assert.ok(g.clear(p, p, true))
+    if (canCross) {
+      assert.ok(p.y < 13.64)
+      assert.ok(Math.abs(p.x - 5 - (15.6 - p.y)) < 1e-5)
+    } else assert.ok(p.y >= 15.36 - 1e-6)
+  }
+})
+
+test('a long bar, a tall obstacle or no space behind a sofa keeps the player on the near side', () => {
+  const g = new Game(),
+    p = g.player
+  g.enemies = []
+  g.actors = [p]
+  for (const [x, y, dx, dy] of [
+    [13.5, 3.1, 1, 0],
+    [2.3, 15.1, 0, -1],
+    [2.3, 17.6, 0, 1],
+  ]) {
+    put(p, x, y)
+    p.dodgeCool = 0
+    g.tick({ dodge: true, x: dx, y: dy })
+    assert.equal(p.vault, null)
+    advance(g, 0.4)
+    assert.ok(dist(p, { x, y }) < 1)
+    assert.ok(g.clear(p, p, true))
+  }
+})
