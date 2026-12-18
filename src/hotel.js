@@ -301,14 +301,35 @@ function decorate(b, r) {
 }
 export function hotel(scene, game) {
   scene.background = new T.Color(0x100f16)
-  const { bounds } = game.map
   const freight = game.map.id === 'freight'
   scene.add(freight ? terminalFloor(game.map) : floor())
-  scene.add(new T.HemisphereLight(freight ? 0xc7dcff : 0xffebc5, 0x9b7fa3, 1.42))
-  const cx = (bounds.left + bounds.right) / 2,
-    cy = (bounds.top + bounds.bottom) / 2
-  const k = sun(scene, cx - 6, 25, cy - 5, 1.94, Math.hypot(bounds.right - cx, bounds.bottom - cy) + 1)
-  k.target.position.set(cx, 0, cy)
+  scene.add(new T.HemisphereLight(freight ? 0xb5d9ff : 0xc3cdff, 0x94759d, 0.87))
+  // A single oblique key casts moving silhouettes from characters, props and
+  // swinging doors. Spend shadow texels on the camera footprint, not the map.
+  const offset = new T.Vector3(-14, 21, -11)
+  const key = sun(scene, ...offset, 2.38, 15)
+  key.color.setHex(freight ? 0xffeed6 : 0xffdaa1)
+  key.shadow.mapSize.set(1280, 1280)
+  key.shadow.normalBias = 0.013
+  const axis = offset.clone().normalize()
+  const right = new T.Vector3().crossVectors(key.up, axis).normalize()
+  const up = new T.Vector3().crossVectors(axis, right)
+  function focusShadows(camera, x, z) {
+    const size = Math.ceil(Math.hypot(camera.right, camera.top * 1.1) + 2)
+    const cam = key.shadow.camera
+    if (cam.right !== size) {
+      Object.assign(cam, { left: -size, right: size, top: size, bottom: -size })
+      cam.updateProjectionMatrix()
+    }
+    // Snap in light space so fine edges don't shimmer as the camera pans.
+    const target = key.target.position.set(x, 0, z)
+    const step = (2 * size) / key.shadow.mapSize.x
+    for (const basis of [right, up]) {
+      const value = target.dot(basis)
+      target.addScaledVector(basis, Math.round(value / step) * step - value)
+    }
+    key.position.copy(target).add(offset)
+  }
   const props = new Map(),
     masonry = builder(),
     b = builder()
@@ -356,6 +377,7 @@ export function hotel(scene, game) {
   return {
     props,
     surfaces,
+    focusShadows,
     update(doors) {
       doors.forEach((d, i) =>
         doorMeshes[i].forEach((o, j) => {

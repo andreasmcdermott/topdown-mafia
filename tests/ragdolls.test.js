@@ -204,10 +204,10 @@ test('a volley tips the candle once, puts out its flame and passes through to a 
   physics.dispose()
 })
 
-test('balls and cards scatter, a grazed bottle tips and reset restores each prop', () => {
+test('balls, cash and cards scatter, a grazed bottle tips and reset restores each prop', () => {
   const { game, physics, scene } = fixture()
   const items = physics.loose.items
-  const props = ['ball', 'bottle', 'card'].map((kind) => items.find((p) => p.kind === kind))
+  const props = ['ball', 'bottle', 'card', 'bill'].map((kind) => items.find((p) => p.kind === kind))
   const start = props.map((p) => p.position.clone())
   for (const [i, p] of props.entries()) {
     const x = p.position.x,

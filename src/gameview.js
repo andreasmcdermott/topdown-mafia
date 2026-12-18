@@ -51,10 +51,32 @@ export function makeView(game, settings) {
     drops = [],
     notes = [],
     alerts = []
-  const localLight = new T.PointLight(0xffd294, 3.5, 5)
-  scene.add(localLight)
+  const localLight = new T.PointLight(0xffda9f, 5.4, 5.8)
+  const candleLight = new T.PointLight(0xff9e42, 0, 4.5)
+  scene.add(localLight, candleLight)
+  let candle
+  function lightCandles(p, dt) {
+    let nearest, best = 9
+    for (const item of ragdolls.loose.candles) {
+      if (!item.lit) continue
+      const range = Math.hypot(p.x - item.position.x, p.y - item.position.z)
+      const score = range - (item === candle ? 0.7 : 0)
+      if (score < best) {
+        best = score
+        nearest = item
+      }
+    }
+    // Dim before changing fixtures so the pool doesn't jump between tables.
+    if (nearest !== candle && candleLight.intensity < 0.1) candle = nearest
+    const flicker = 1 + 0.07 * Math.sin(game.time * 13) + 0.04 * Math.sin(game.time * 23)
+    const power = candle && nearest === candle ? 4.8 * flicker : 0
+    if (candle) candleLight.position.copy(candle.position).y += 0.45
+    candleLight.intensity = dt ? T.MathUtils.damp(candleLight.intensity, power, 14, dt) : power
+  }
   function reset(g) {
     game = g
+    candle = null
+    candleLight.intensity = 0
     ragdolls?.dispose()
     ragdolls = new Ragdolls(scene, g)
     looseView ??= propView(scene, ragdolls.loose.items)
@@ -137,6 +159,7 @@ export function makeView(game, settings) {
       (Math.random() - 0.5) * s
     cam.position.set(x, Math.sin(tilt) * 34 + 0.35, y + Math.cos(tilt) * 34)
     cam.lookAt(x, 0.35, y)
+    level.focusShadows(cam, x, y)
     cam.updateMatrixWorld()
     shake *= Math.exp(-dt * 19)
   }
@@ -458,6 +481,7 @@ export function makeView(game, settings) {
       sound('step', slow)
     }
     localLight.position.set(p.x, 2.7, p.y)
+    lightCandles(p, dt)
     level.update(game.doors)
     camera(elapsed)
     // Offscreen patrols keep simulating. Skip rig updates and shadow draws beyond the camera.

@@ -89,13 +89,46 @@ export const ceramic = { bounce: 0.31, friction: 0.61 }
 export const metal = { bounce: 0.45, friction: 0.72 }
 export const liquid = { bounce: 0, friction: 0.25 }
 
+// Rebuild only occupied cells each frame so doors and breakable cover stay
+// current. Include a margin for the entire sweep, including ricochets.
+export function particleGrid(bounds) {
+  const size = 4, margin = 2
+  const cols = Math.ceil((bounds.right - bounds.left) / size)
+  const rows = Math.ceil((bounds.bottom - bounds.top) / size)
+  const cells = Array.from({ length: cols * rows }, () => ({ blocks: [] }))
+  let frame = 0, blocks
+  function begin(game) {
+    frame++
+    blocks = game.blocks
+  }
+  function nearby(p, dt, radius) {
+    const x = Math.floor((p.x - bounds.left) / size), y = Math.floor((p.y - bounds.top) / size)
+    if (x < 0 || y < 0 || x >= cols || y >= rows ||
+        (Math.abs(p.vx) + Math.abs(p.vy)) * dt + radius * 2 > margin) return { blocks }
+    const cell = cells[y * cols + x]
+    if (cell.frame !== frame) {
+      cell.frame = frame
+      cell.blocks.length = 0
+      const cx = bounds.left + (x + 0.5) * size, cy = bounds.top + (y + 0.5) * size
+      for (const b of blocks) {
+        const span = b.rotated ? (b.w + b.h) / 2 : 0
+        if (Math.abs(b.x - cx) > size / 2 + margin + (span || b.w / 2)) continue
+        if (Math.abs(b.y - cy) > size / 2 + margin + (span || b.h / 2)) continue
+        cell.blocks.push(b)
+      }
+    }
+    return cell
+  }
+  return { begin, nearby }
+}
+
 export function advanceParticle(p, game, dt, radius, material) {
   // Recheck a resting particle when its crate or planter is destroyed.
   if (p.rest) {
     if (p.rest.hp !== 0) return
     p.rest = null
   }
-  p.vh -= 14 * dt
+  p.vh -= (material.gravity ?? 14) * dt
   for (let i = 0; dt > 0 && i < 4; i++) {
     const hit = contact(p, game.blocks, dt, radius)
     if (!hit) break

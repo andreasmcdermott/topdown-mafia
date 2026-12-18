@@ -43,6 +43,17 @@ function shape(kind, variant) {
       b.tube(0, 0, side * 0.071, 0.029, 0.007, variant === 3 ? 0xbf3030 : 0xfff3d2)
       if (variant !== 3) b.tube(0, 0, side * 0.075, 0.011, 0.005, 0x211821)
     }
+  } else if (kind === 'bill') {
+    b.box(0, 0, 0, 0.33, 0.158, 0.011, variant ? 0xffeec6 : 0xd7e5a8)
+    for (const side of [-1, 1]) {
+      if (variant) {
+        b.box(-0.092, 0, 0.006 * side, 0.086, 0.113, 0.002, 0xab422c)
+        b.box(0.05, 0.022, 0.006 * side, 0.14, 0.016, 0.002, 0x735747)
+        continue
+      }
+      b.box(0, 0, 0.006 * side, 0.29, 0.12, 0.001, 0x38735a)
+      b.box(0, 0, 0.007 * side, 0.094, 0.093, 0.001, 0xd8d58e, 'wood', Math.PI / 4)
+    }
   } else if (kind === 'paper') {
     b.box(0, 0, 0, 0.39, 0.53, 0.012, 0xf4dfae)
     b.box(0, -0.15, 0.0065, 0.21, 0.033, 0.002, 0x995744)

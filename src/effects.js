@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { advanceParticle, ceramic, floor, liquid, metal } from './particles.js'
+import { advanceParticle, ceramic, floor, liquid, metal, particleGrid } from './particles.js'
+import { gunlight } from './gunlight.js'
 import { combatHeight, marlowe } from './level.js'
 import { hitBox, shotHeight } from './sim.js'
 const rnd = (a, b) => a + (b - a) * Math.random()
@@ -7,6 +8,8 @@ const brass = [0xffefd4, 0xffbf53, 0xd7731c, 0xffed9d]
 const chips = [0x642f1c, 0xca8952, 0xe2b783, 0x814b29]
 const stone = [0xa49a93, 0xd3bca6, 0x56525a, 0x86756b]
 const pottery = [0xb55832, 0x8d4023, 0xd48952, 0xe6b382, 0x436442]
+const haze = { bounce: 0, friction: 0.3, gravity: 0 }
+const puffLimit = 144
 const particleLimit = 1400
 const rubbleLimit = 1200
 const markLimit = 4800
@@ -15,16 +18,17 @@ const reds = [0x98000d, 0xc20916, 0x780716, 0xe3111a, 0x76000d]
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
 const dummy = new T.Object3D(),
   color = new T.Color()
-function draw(buffer, index, x, y, z, w, h, d, a, tint, tilt = 0) {
+function draw(buffer, index, x, y, z, w, h, d, a, tint, tilt = 0, roll = 0) {
   dummy.position.set(x, y, z)
-  dummy.rotation.set(tilt, -a, 0, 'YXZ')
+  dummy.rotation.set(tilt, -a, roll, 'YXZ')
   dummy.scale.set(w, h, d)
   dummy.updateMatrix()
   buffer.setMatrixAt(index, dummy.matrix)
-  buffer.setColorAt(index, color.setHex(tint))
+  if (tint != null) buffer.setColorAt(index, color.setHex(tint))
 }
 function update(buf, n) {
   buf.count = n
+  if (!n) return
   buf.instanceMatrix.needsUpdate = true
   if (buf.instanceColor) buf.instanceColor.needsUpdate = true
 }
@@ -42,6 +46,7 @@ function chipGeometry() {
 export function effects(scene, surfaces, bounds = marlowe.bounds) {
   function batch(geo, max, material = new T.MeshBasicMaterial()) {
     const buf = new T.InstancedMesh(geo, material, max)
+    if (!material.vertexColors) buf.setColorAt(0, color)
     buf.frustumCulled = false
     buf.instanceMatrix.setUsage(T.DynamicDrawUsage)
     buf.count = 0
@@ -55,25 +60,38 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
   marks.name = 'Floor stains'
   holes.name = 'Bullet holes'
   const spray = batch(new T.BoxGeometry(), particleLimit)
-  spray.name = 'Sparks and droplets'
-  const fragments = new T.DodecahedronGeometry(1)
+  spray.name = 'Droplets'
+  const sparks = batch(
+    new T.CylinderGeometry(0.55, 0.02, 1, 5).rotateZ(-Math.PI / 2),
+    particleLimit,
+    new T.MeshBasicMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false }),
+  )
+  sparks.name = 'Ricochet sparks'
+  sparks.renderOrder = 2
+  const fragments = new T.IcosahedronGeometry(1)
+  const fog = fragments.clone()
+  const rgba = new T.InstancedBufferAttribute(new Float32Array(puffLimit * 4), 4)
+  fog.setAttribute('color', rgba.setUsage(T.DynamicDrawUsage))
+  const smoke = batch(fog, puffLimit, new T.MeshBasicMaterial({
+    transparent: true, depthWrite: false, vertexColors: true,
+  }))
+  smoke.name = 'Smoke and dust'
+  smoke.renderOrder = 1
+  const clouds = []
   const finish = new T.MeshStandardMaterial({ roughness: 0.85 })
   const bits = batch(fragments, particleLimit, finish)
   bits.name = 'Flying fragments'
   const rubble = batch(fragments, rubbleLimit, finish)
   rubble.name = 'Settled fragments'
+  bits.castShadow = true
   bits.receiveShadow = rubble.receiveShadow = true
   const resting = new Map()
   const streaks = batch(new T.BoxGeometry(), 420)
-  const flashes = Array.from({ length: 4 }, () => {
-    const p = new T.PointLight(0xffb64b, 0, 3.7)
-    scene.add(p)
-    return p
-  })
+  const lighting = gunlight(scene)
+  const grid = particleGrid(bounds)
   let rubbleIndex = 0,
     holeIndex = 0,
     markIndex = 0,
-    flashIndex = 0,
     parts = []
   function stain(x, y, r, len, a, c, height = 0.027, tilt = 0) {
     // Keep the entire footprint of broad pools inside the exterior walls.
@@ -99,7 +117,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     stain(u, v, p.r * 1.35, p.r, side ? Math.PI / 2 : 0, p.c, height, Math.PI / 2)
   }
   function fragment(batch, slot, p) {
-    draw(batch, slot, p.x, p.h, p.y, p.r * 1.3, p.r * 0.56, p.r * 0.85, p.dir, p.c, p.tilt)
+    draw(batch, slot, p.x, p.h, p.y, p.r * p.aspect, p.r * 0.56, p.r * 0.85, p.dir, p.c, 0, p.tilt)
   }
   function settle(p) {
     const slot = rubbleIndex++ % rubbleLimit
@@ -172,6 +190,38 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       )
     }
   }
+  function puff(x, y, h, angle, fire, burst) {
+    const count = burst ? 10 : fire ? 3 : 5
+    for (let i = 0; i < count; i++) {
+      if (clouds.length === puffLimit) clouds.shift()
+      const dir = angle + rnd(-1, 1) * (fire ? 0.42 : burst ? Math.PI : 1.3)
+      const speed = rnd(0.65, fire ? 3.8 : 2.4)
+      clouds.push({
+        x, y, h, dir, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, vh: rnd(0.44, 1.55),
+        age: 0, life: rnd(0.37, burst ? 1 : 0.74), r: rnd(0.22, burst ? 0.73 : 0.49), fire,
+      })
+    }
+  }
+  function drift(dt) {
+    let n = 0
+    const drag = Math.exp(-dt * 3.2)
+    for (const p of clouds) {
+      p.age += dt
+      const t = p.age / p.life
+      if (t >= 1) continue
+      advanceParticle(p, grid.nearby(p, dt, 0.05), dt, 0.05, haze)
+      p.vx *= drag
+      p.vy *= drag
+      const r = p.r * (0.28 + Math.sqrt(t))
+      draw(smoke, n, p.x, p.h, p.y, r, 0.74 * r, r, p.dir + t, null)
+      color.setHex(p.fire ? 0xc2c7d3 : 0xf5d4a6)
+      rgba.setXYZW(n, color.r, color.g, color.b, (1 - t) ** 2 * (p.fire ? 0.22 : 0.33))
+      clouds[n++] = p
+    }
+    clouds.length = n
+    if (n) rgba.needsUpdate = true
+    update(smoke, n)
+  }
   function spawn(e, game) {
     const blood = e.type === 'blood',
       burst = e.type === 'smash',
@@ -180,21 +230,27 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     const masonry = e.kind === 'column' || e.kind === 'wall'
     if (masonry) scar(e)
     const power = e.impact ?? 1
-    const debris = masonry ? stone : e.kind === 'planter' ? pottery : chips
-
-    const n = blood ? Math.round(153 + 34 * (power - 1)) : burst ? 79 : fire ? 9 : masonry ? 42 : 34
-    let offset = fire && e.height == null ? 0.69 : 0
-    if (offset) {
-      // Don't spawn a long gun's muzzle particles on the far side of a wall.
-      const tip = { x: e.x + offset * Math.cos(angle), y: e.y + offset * Math.sin(angle) }
-      for (const block of game.cover) offset = Math.min(offset, 0.69 * hitBox(e, tip, block))
+    const hard = masonry || e.kind === 'locker'
+    const debris = hard ? stone : e.kind === 'planter' ? pottery : chips
+    const n = blood ? Math.round(153 + 34 * (power - 1)) : burst ? 86 : fire ? 11 : hard ? 56 : 42
+    let { x, y } = e
+    let h = e.height ?? (burst ? 0.83 : combatHeight)
+    if (fire && e.height == null) {
+      // Long gun events start at the actor. Match the recoiling barrel tip,
+      // stopping at cover so the flare can't spawn through a wall.
+      const c = Math.cos(angle), s = Math.sin(angle)
+      const dx = 1.13 * c - 0.122 * s, dy = 1.13 * s + 0.122 * c
+      const tip = { x: x + dx, y: y + dy }
+      let reach = 1
+      for (const block of game.cover) reach = Math.min(reach, hitBox(e, tip, block))
+      x += reach * dx
+      y += reach * dy
+      h = 1.37
     }
-    const x = e.x + offset * Math.cos(angle),
-      y = e.y + offset * Math.sin(angle)
-    if (fire || !blood) {
-      const lamp = flashes[flashIndex++ % 4]
-      lamp.position.set(x, e.height ?? 1.49, y)
-      lamp.intensity = fire ? 12 : 3.6
+    if (!blood) {
+      puff(x, y, h, angle, fire, burst)
+      const strength = e.gun === 'Duet' ? 1.35 : e.gun === 'Twins' ? 0.83 : 1
+      if (!burst) lighting.flash(x, y, h, angle, fire ? strength : hard ? 1 : 0.72, !fire)
     }
     for (let i = 0; i < n; i++) {
       // A tight jet carries the impact direction, with a wider mist and a little backspray.
@@ -202,27 +258,33 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       const back = blood && i % 7 === 1
       const spread = burst ? Math.PI : fire ? 0.48 : jet ? 0.38 : 1.25
       const dir = angle + (back ? Math.PI : 0) + rnd(-spread, spread)
-      const v = jet ? rnd(3.2, 6.7 + power) : rnd(0.46, back ? 3.6 : blood ? 6.5 : 8.2)
+      const spark = fire || (!blood && !burst && i % (hard ? 3 : 2) !== 0)
+      const v = spark ? rnd(2, hard ? 16 : 11) : jet ? rnd(3.2, 6.7 + power) : rnd(0.46, back ? 3.6 : blood ? 6.5 : 8.2)
       const vx = Math.cos(dir) * v, vy = Math.sin(dir) * v
-      const spark = fire || (!blood && !burst && i % 2 === 0)
+      const splinter = !spark && !blood && !hard && e.kind !== 'planter'
+      const life = fire ? rnd(0.05, 0.12) : spark ? rnd(0.16, 0.48) : 3
       parts.push({
         x,
         y,
-        h: e.height ?? (burst ? 0.83 : 1.18),
+        h,
         vx, vy,
         vh: rnd(-2.3, 4.3),
         dir,
-        life: fire ? 0.082 : spark ? rnd(0.13, 0.41) : 3,
+        life,
+        duration: life,
+        aspect: splinter ? rnd(1.9, 4.9) : rnd(1, 1.85),
         spark,
         blood, jet, hops: 0, spin: rnd(-16, 16), tilt: 0,
         c: pick(blood ? reds : spark ? brass : debris),
-        r: rnd(0.021, burst ? 0.118 : jet ? 0.081 : 0.059),
+        r: spark ? rnd(0.026, 0.062) : rnd(0.021, burst ? 0.118 : jet ? 0.081 : blood ? 0.059 : 0.072),
       })
     }
     if (parts.length > particleLimit) parts = parts.slice(-particleLimit)
   }
   function tick(game, dt) {
-    for (const p of flashes) p.intensity *= Math.exp(-dt * 32)
+    lighting.tick(dt)
+    grid.begin(game)
+    drift(dt)
     // Only breakable supports can disappear beneath resting debris.
     for (const [slot, p] of resting) {
       if (p.rest.hp !== 0) continue
@@ -233,12 +295,12 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       parts.push(p)
     }
     if (parts.length > particleLimit) parts = parts.slice(-particleLimit)
-    let idx = 0, sprayIndex = 0
+    let idx = 0, sprayIndex = 0, sparkIndex = 0
     parts = parts.filter((p) => {
       p.life -= dt
       if (p.life <= 0) return false
       const radius = p.r * (p.blood ? 0.36 : 0.55)
-      advanceParticle(p, game, dt, radius, p.blood ? liquid : p.spark ? metal : ceramic)
+      advanceParticle(p, grid.nearby(p, dt, radius), dt, radius, p.blood ? liquid : p.spark ? metal : ceramic)
       if (p.splash) splash(p)
       if (p.rest) {
         if (p.blood && !Number.isFinite(p.rest.hp)) {
@@ -250,7 +312,15 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       }
       p.tilt += p.spin * dt
       p.dir = Math.atan2(p.vy, p.vx)
-      if (!p.blood && !p.spark) {
+      if (p.spark) {
+        const speed = Math.sqrt(p.vx ** 2 + p.vy ** 2)
+        const fade = Math.sqrt(p.life / p.duration)
+        const width = p.r * fade
+        const len = Math.min(0.73, speed * 0.058, speed * (p.duration - p.life) * 2) * fade
+        draw(sparks, sparkIndex++, p.x, p.h, p.y, len, width, width, p.dir, p.c, 0, Math.atan2(p.vh, speed))
+        return true
+      }
+      if (!p.blood) {
         fragment(bits, idx++, p)
         return true
       }
@@ -260,15 +330,16 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
         p.x,
         p.h,
         p.y,
-        p.r * (p.spark ? 5 : p.jet ? 3.9 : 2.1),
+        p.r * (p.jet ? 3.9 : 2.1),
         p.r,
         p.r,
         p.dir,
         p.c,
-        p.spark ? 0 : p.tilt,
+        p.tilt,
       )
       return true
     })
+    update(sparks, sparkIndex)
     update(bits, idx)
     update(spray, sprayIndex)
     let j = 0
@@ -301,7 +372,8 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       resting.clear()
       rubbleIndex = holeIndex = markIndex = 0
       rubble.count = holes.count = marks.count = bits.count = spray.count = streaks.count = 0
-      for (const p of flashes) p.intensity = 0
+      clouds.length = smoke.count = sparks.count = 0
+      lighting.reset()
     },
   }
 }

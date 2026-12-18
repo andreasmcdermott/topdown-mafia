@@ -95,6 +95,8 @@ Pistols and Orchestra eject spinning brass on every shot. The Duet ejects both s
 
 [Watch pottery, blood and brass in the lobby](previews/ParticlePhysics.mp4)
 
+Gunfire briefly lights up nearby walls and furniture. Watch for tapered sparks and plaster chips on masonry, longer splinters on wood and a drifting puff of dust after a hit. The nearest candle flickers and lights the tabletop until it tips.
+
 Vase fragments, sparks and casings bounce off walls, closed doors and furniture. Blood splashes against walls and runs down to the floor. Debris can land on a desk or fall off a crate when it breaks. Open doorways let particles through.
 
 Bullets leave holes on the [vertical faces of walls and pillar shafts](previews/BulletHoles.jpg). The overhead camera hides some marks on the far sides. The outer stones of each pillar can fly off and bounce across the floor. The central shaft keeps blocking movement, shots and sight. The most recent 420 bullet holes remain until the round resets.
@@ -107,13 +109,15 @@ The lobby bell rings when shot. Three separate hits release a shower of coins, o
 
 When Rook or a guard falls, the active pose transfers to 11 rigid bodies. Damped joints limit head and shoulder rotation and let elbows relax into a slight bend. Blood spray follows the shot direction, with more droplets from heavy hits. The pistols give a light push, the Orchestra knocks characters farther back, and the Duet can lift them off their feet. Each fall gets one capped push in the direction of impact, combined with the character’s own movement. Hats can tumble away independently. Bodies stay in the scene for the round and leave paths and pickups accessible. The retry screen appears after 1.32 seconds. Backspace can still restart immediately.
 
-Try holding Shift and firing across the lobby desk. Papers flutter away and the candle goes out as it tips. Playing cards, bottles and billiard balls also react to nearby shots and falling bodies. A graze can tip a bottle. A direct hit or a hard landing shatters it. The bottles on shelves can break while the shelves continue to block shots. Loose objects do not block shots, movement or sight. Restarting puts everything back in place.
+Try holding Shift and firing across the lobby desk. Papers flutter away and the candle goes out as it tips. Try sweeping a burst across the Lounge card tables to scatter the winnings, or across freight pallets to send shipping slips flying. Playing cards, bottles and billiard balls also react to nearby shots and falling bodies. A graze can tip a bottle. A direct hit or a hard landing shatters it. The bottles on shelves can break while the shelves continue to block shots. Loose objects do not block shots, movement or sight. Restarting puts everything back in place.
 
 Both tables in the Billiard Hall have four corner pockets and two side pockets. A central hit sends a ball straight ahead. A glancing hit sends it off at an angle. Balls roll, bank off cushions and knock one another into pockets. Pocketed balls stay down until the round restarts.
 
 ### Development and verification
 
-`src/particles.js` checks the path of each particle through 3D scenery every frame, using the same furniture heights as the ragdolls. Small particles skip collisions with each other. The renderer keeps up to 1,400 active effects, 1,200 settled fragments and 192 casings.
+`src/particles.js` checks the path of each particle through 3D scenery every frame, using the same furniture heights as the ragdolls. Small particles skip collisions with each other. Each occupied grid cell shares a list of nearby obstacles for the frame. Long sweeps fall back to checking the entire scene. The renderer keeps up to 1,400 active particles, 144 smoke and dust puffs, 1,200 settled fragments and 192 casings.
+
+The indoor maps use one 1,280 × 1,280 directional shadow map centred on the camera view. Characters, swinging doors and airborne fragments cast shadows. `src/gunlight.js` reuses two muzzle lights and one impact light across shots. These short flashes and the candle light do not render additional shadow maps.
 
 `src/loose.js` simulates tabletop props in the ragdoll world. Shots use an approximate height band and a small radius around each prop. Props sleep once settled. `src/billiards.js` shares the cushion and pocket layout with the renderer and handles rolling and rebounds at each physics step. `src/glass.js` handles hard contacts and scatters 15 shards per bottle. It keeps the most recent 240 pieces and releases their physics bodies once they settle. `src/propview.js` draws them with shared instanced meshes.
 

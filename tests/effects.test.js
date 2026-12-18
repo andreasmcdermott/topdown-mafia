@@ -120,3 +120,49 @@ test('bullet holes outlast sparks, have a bounded pool and clear on restart', ()
   fx.reset()
   assert.equal(holes.count, 0)
 })
+
+test('gunfire lights the muzzle for a full frame, then smoke outlasts the flash', () => {
+  const scene = new Scene(), game = new Game(), fx = effects(scene)
+  const lamps = scene.children.filter((o) => o.isPointLight)
+  const flares = scene.getObjectByName('Gun flares')
+  const smoke = scene.getObjectByName('Smoke and dust')
+  const sparks = scene.getObjectByName('Ricochet sparks')
+  const shot = { type: 'fire', gun: 'Twins', x: 6, y: 14, height: 1.32, yaw: 0 }
+  fx.spawn(shot, game)
+  const muzzle = lamps.find((o) => o.intensity > 0)
+  assert.deepEqual(muzzle.position.toArray(), [6, 1.32, 14])
+  const peak = muzzle.intensity
+  fx.tick(game, 0.08)
+  assert.equal(muzzle.intensity, peak)
+  assert.equal(flares.count, 1)
+  fx.tick(game, 0.08)
+  fx.tick(game, 0.08)
+  assert.ok(muzzle.intensity < peak / 10)
+  assert.equal(flares.count, 0)
+  assert.equal(sparks.count, 0)
+  assert.ok(smoke.count > 0)
+  for (let i = 0; i < 60; i++) fx.tick(game, 1 / 60)
+  assert.equal(smoke.count, 0)
+  for (let i = 0; i < 100; i++) fx.spawn(shot, game)
+  fx.tick(game, 1 / 120)
+  assert.equal(scene.children.filter((o) => o.isPointLight).length, lamps.length)
+  assert.ok(lamps.every((o) => !o.castShadow))
+  for (const batch of [smoke, flares]) assert.equal(batch.count, batch.instanceMatrix.count)
+  assert.ok(sparks.count > 0)
+  fx.reset()
+  fx.tick(game, 1 / 60)
+  for (const batch of [smoke, flares, sparks]) assert.equal(batch.count, 0)
+  assert.ok(lamps.every((o) => !o.intensity))
+})
+
+test('long gun light reaches the barrel but stops at intervening cover', () => {
+  const scene = new Scene(), fx = effects(scene)
+  const shot = { type: 'fire', gun: 'Duet', x: 6, y: 14, yaw: 0 }
+  const muzzleX = (cover) => {
+    fx.reset()
+    fx.spawn(shot, { cover })
+    return scene.children.find((o) => o.isPointLight && o.intensity > 0).position.x
+  }
+  assert.ok(muzzleX([]) > 7)
+  assert.ok(muzzleX([{ x: 6.85, y: 14, w: 0.3, h: 4 }]) <= 6.701)
+})

@@ -83,6 +83,8 @@ export const haloMap = canvasMap(128, 128, (c) => {
 })
 export function halo(scene, x, z, y, w, d, color, intensity = 1, flat = true, add = true) {
   const o = plane(haloMap, w, d, x, z, y, flat, false, add)
+  // Flat light pools are only viewed from above. Avoid a second transparent pass.
+  if (flat) o.material.side = T.FrontSide
   o.material.color.set(color)
   o.material.opacity = intensity
   scene.add(o)

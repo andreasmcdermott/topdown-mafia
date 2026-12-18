@@ -70,12 +70,13 @@ test('breaking the northwest lobby planter keeps flying and settled fragments in
   assert.equal(planter.hp, 0)
   for (const e of game.events) if (e.type === 'impact' || e.type === 'smash') fx.spawn(e, game)
   const bits = scene.getObjectByName('Flying fragments')
-  const spray = scene.getObjectByName('Sparks and droplets')
+  const spray = scene.getObjectByName('Ricochet sparks')
+  const dust = scene.getObjectByName('Smoke and dust')
   const rubble = scene.getObjectByName('Settled fragments')
   const matrix = new Matrix4()
   for (let frame = 0; frame < 80; frame++) {
     fx.tick(game, frame % 2 ? 0.083 : 1 / 120)
-    for (const batch of [bits, spray, rubble]) {
+    for (const batch of [bits, spray, rubble, dust]) {
       for (let i = 0; i < batch.count; i++) {
         batch.getMatrixAt(i, matrix)
         const x = matrix.elements[12]
@@ -89,6 +90,7 @@ test('breaking the northwest lobby planter keeps flying and settled fragments in
   }
   assert.equal(bits.count, 0)
   assert.equal(spray.count, 0)
+  assert.equal(dust.count, 0)
   assert.ok(rubble.count >= 79)
   fx.reset()
   assert.equal(rubble.count, 0)

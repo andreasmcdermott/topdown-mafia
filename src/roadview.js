@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { gunlight } from './gunlight.js'
 import { bridge, rider, vehicle, barrier, tollBooth } from './bridge.js'
 import { duckCooldown, getaway, passengerSeat, reloadSeconds, roadCenter } from './road.js'
 import { sound, motor } from './audio.js'
@@ -10,6 +11,7 @@ const golden = '#ffce78'
 const clamp = T.MathUtils.clamp
 
 function debris(scene) {
+  const lighting = gunlight(scene)
   const parts = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 512)
   const fumes = new T.InstancedMesh(
     new T.IcosahedronGeometry(0.78, 0),
@@ -44,6 +46,9 @@ function debris(scene) {
     }
     const blood = ['blood', 'playerHit'].includes(e.type)
     const firing = ['Twins', 'Revolver', 'Orchestra'].includes(e.type)
+    if (firing) lighting.flash(e.x, e.y, 1.66, e.dir, e.type === 'Orchestra' ? 1 : 0.82)
+    if (e.type === 'metal' || e.type === 'glass' || e.type === 'crash')
+      lighting.flash(e.x, e.y, 1.35, e.dir, e.type === 'crash' ? 1.6 : 0.75, true)
     if (e.type === 'Twins' || e.type === 'Orchestra')
       bits.push({
         x: e.x,
@@ -118,6 +123,7 @@ function debris(scene) {
     }
   }
   function tick(dt, speed) {
+    lighting.tick(dt)
     bits = bits.filter((p) => (p.life -= dt) > 0).slice(-512)
     parts.count = fumes.count = 0
     bits.forEach((p) => {
@@ -155,6 +161,7 @@ function debris(scene) {
     smoke,
     tick,
     reset() {
+      lighting.reset()
       bits = []
     },
   }

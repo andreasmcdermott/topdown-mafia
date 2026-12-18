@@ -1,4 +1,5 @@
 import { ballHeight, ballRadius, tableLayout, strikeBall, stepBall } from './billiards.js'
+import { lowFurniture } from './level.js'
 import { Fixtures } from './fixtures.js'
 import { Glass } from './glass.js'
 import R from '@dimforge/rapier3d-compat'
@@ -16,11 +17,19 @@ const types = {
     speed: 2.7,
     light: true,
   },
+  bill: {
+    shape: () => C.cuboid(0.165, 0.008, 0.079),
+    mass: 0.012,
+    radius: 0.62,
+    lift: 4.1,
+    speed: 3.5,
+    light: true,
+  },
   card: {
     shape: () => C.cuboid(0.095, 0.008, 0.14),
     mass: 0.012,
-    radius: 0.28,
-    lift: 2.7,
+    radius: 0.49,
+    lift: 3.55,
     speed: 2.2,
     light: true,
   },
@@ -78,6 +87,13 @@ export class LooseProps {
     }
     for (const prop of game.solid) {
       const { kind, x, y: z, w } = prop
+      // Winnings on card tables and desks, shipping slips on freight pallets.
+      if (kind === 'rugTable' || kind === 'pallet' || (kind === 'desk' && z < 10)) {
+        const u = x + (kind === 'rugTable' ? 0.74 : -0.62)
+        const top = lowFurniture[kind]
+        for (let i = 0; i < 8; i++)
+          add('bill', u, top + 0.014 + i * 0.018, z + (i - 4) * 0.04, i * 0.085 - 0.27, kind === 'pallet' ? 1 : 0)
+      }
       if (kind === 'shelf') {
         // Static bottles share the shelf's cover collider. Keep slots stable across restarts.
         const row = []
@@ -125,6 +141,7 @@ export class LooseProps {
     }
     // Sweeps and rigid-body sync only need the loose tabletop items.
     this.tabletop = this.items.filter((item) => item.rb)
+    this.candles = this.tabletop.filter((item) => item.lit)
     this.fixtures = new Fixtures(world, game)
     this.items.push(...this.fixtures.items)
   }
@@ -157,7 +174,7 @@ export class LooseProps {
       if (!rb || item.broken || item.pocket || item.volley === volley || p.y < 0.84 || p.y > 1.95) continue
       const u = p.x - x,
         v = p.z - y
-      if (Math.abs(u) > Math.abs(dx) + 0.6 || Math.abs(v) > Math.abs(dy) + 0.6) continue
+      if (Math.abs(u) > Math.abs(dx) + 0.8 || Math.abs(v) > Math.abs(dy) + 0.8) continue
       const t = Math.max(0, Math.min(1, (u * dx + v * dy) / lengthSq))
       const distance = Math.hypot(u - t * dx, v - t * dy)
       const reach = vault ? 0.35 + type.radius * 0.5 : type.radius + 0.075 * (power - 1)
@@ -179,7 +196,7 @@ export class LooseProps {
         sound = item
         continue
       }
-      const side = random() * (type.light ? 2.4 : 1.1)
+      const side = random() * (type.light ? 3.4 : 1.1)
       const speed = type.speed * strength
       rb.setLinvel(
         {
