@@ -45,7 +45,7 @@ export function shootDoor(game, leaf, shot) {
   if (!d.open && !d.hold) {
     // A breach is audible on the other face even though the muzzle report
     // happened while the door was shut. It does not relay to a third room.
-    game.alertRoom(d.rooms[direction > 0 ? 1 : 0], d, shot.owner)
+    game.alertRoom(d.rooms[direction > 0 ? 1 : 0], d, shot.owner, shot.dir)
   }
   push(game, d, direction, true)
 }

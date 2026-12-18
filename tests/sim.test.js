@@ -105,6 +105,83 @@ test('gunfire travels through open doors but never more than one room', () => {
     }
   }
 })
+test('patrols and sentries watch the actual firing direction, then resume their duties', () => {
+  const g = new Game()
+  const [patrol, shooter] = g.enemies
+  const posted = g.enemies[7]
+  put(shooter, 4, 6, Math.PI / 2)
+  const listeners = [patrol, posted]
+  const starts = listeners.map((e) => ({ ...e }))
+  g.fire(shooter, 0)
+  const acrossDoor = g.enemies[2]
+  assert.equal(acrossDoor.state, 'patrol')
+  for (const e of listeners) {
+    assert.equal(e.state, 'watch')
+    assert.equal(e.goal, null)
+    assert.equal(e.scanDir, 0)
+  }
+  advance(g, 0.8)
+  // The round breached the bar door. Its impact must not pull guards into the stream.
+  assert.equal(acrossDoor.state, 'watch')
+  assert.equal(acrossDoor.scanDir, 0)
+  assert.equal(acrossDoor.goal, null)
+  const alerts = g.events.filter((ev) => ev.type === 'heard').length
+  g.sound(shooter, shooter, -Math.PI / 2)
+  advance(g, 0.9)
+  for (const [i, e] of listeners.entries()) {
+    assert.equal(e.state, 'watch')
+    assert.equal(dist(e, starts[i]), 0)
+    assert.ok(Math.abs(e.yaw + Math.PI / 2) < 0.001)
+    assert.ok(!e.seen)
+  }
+  assert.equal(g.events.filter((ev) => ev.type === 'heard').length, alerts)
+  advance(g, 1.5)
+  assert.equal(patrol.state, 'patrol')
+  assert.ok(dist(patrol, starts[0]) > 0.5)
+  assert.equal(posted.state, 'patrol')
+  assert.ok(Math.cos(posted.yaw - posted.postYaw) > 0.999)
+})
+
+test('watching a teammate’s shot requires visual contact before aiming at Rook', () => {
+  const g = new Game()
+  const [listener, shooter] = g.enemies
+  put(listener, 6, 7, -Math.PI / 2)
+  put(shooter, 3, 6)
+  put(g.player, 6, 13)
+  g.sound(shooter, shooter, Math.PI / 2)
+  advance(g, 0.8)
+  assert.equal(listener.state, 'watch')
+  assert.equal(listener.aim, 0)
+  assert.equal(listener.goal, null)
+  put(g.player, 6, 9.2)
+  g.tick({})
+  assert.equal(listener.state, 'attack')
+  assert.ok(listener.seen)
+  assert.deepEqual(listener.goal, { x: 6, y: 9.2 })
+})
+
+test('a friendly burst carries through one open door without overriding a player noise or reload', () => {
+  const g = new Game()
+  const [listener, shooter, reloading] = g.enemies
+  const distant = g.enemies[8]
+  put(shooter, 6, 14)
+  put(reloading, 4, 6)
+  reloading.reload = 1
+  reloading.state = 'reload'
+  g.sound(shooter, shooter, 0)
+  assert.equal(listener.state, 'patrol')
+  for (const door of g.doors) door.open = 1
+  g.updateDoors(0)
+  g.sound(shooter, shooter, 0)
+  assert.equal(listener.state, 'watch')
+  assert.equal(listener.scanDir, 0)
+  assert.equal(reloading.state, 'reload')
+  assert.equal(distant.state, 'patrol')
+  g.sound(g.player, g.player)
+  g.sound(shooter, shooter, Math.PI)
+  assert.equal(listener.state, 'investigate')
+  assert.deepEqual(listener.goal, { x: g.player.x, y: g.player.y })
+})
 test('a patrolling guard investigates a local noise and returns to patrol', () => {
   const g = new Game(),
     e = g.enemies[0]

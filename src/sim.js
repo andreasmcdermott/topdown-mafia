@@ -421,21 +421,31 @@ export class Game extends Run {
     e.aim = 0
     e.burst = 0
   }
-  sound(pos, source) {
+  sound(pos, source, direction = source?.yaw) {
     const room = this.map.roomAt(pos)
-    this.alertRoom(room, pos, source)
+    this.alertRoom(room, pos, source, direction)
     for (const door of this.doors) {
       if (door.open < 0.45 || !door.rooms.includes(room)) continue
       const [a, b] = door.rooms
-      this.alertRoom(room === a ? b : a, pos, source)
+      this.alertRoom(room === a ? b : a, pos, source, direction)
     }
   }
-  alertRoom(room, pos, source) {
+  alertRoom(room, pos, source, direction) {
     const { roomAt } = this.map
+    const teammate = source !== this.player && direction !== undefined
     for (const e of this.enemies) {
       if (!e.alive || e.stun > 0 || e === source || e.seen || roomAt(e) !== room) continue
+      // Don't interrupt a reload, swing or pursuit to follow a teammate's shot.
+      if (teammate && (e.reload || e.swing || e.state === 'investigate')) continue
       if (e.state === 'patrol') this.emit('heard', e)
-      this.investigate(e, pos)
+      if (!teammate) {
+        this.investigate(e, pos)
+        continue
+      }
+      e.state = 'watch'
+      e.scanDir = direction
+      e.search = 1.5
+      e.speed = 0
     }
   }
   canSee(e) {
@@ -609,10 +619,11 @@ export class Game extends Run {
       e.seen = false
       this.investigate(e, e.goal)
     }
-    if (e.state === 'search') {
+    if (e.state === 'watch' || e.state === 'search') {
       e.search -= dt
       e.speed = 0
-      e.yaw = e.scanDir + Math.sin(e.search * 2.5) * 1.74
+      if (e.state === 'watch') e.yaw += clamp(wrap(e.scanDir - e.yaw), -5 * dt, 5 * dt)
+      else e.yaw = e.scanDir + Math.sin(e.search * 2.5) * 1.74
       if (e.search <= 0) {
         e.state = 'patrol'
         e.repath = 0
@@ -701,7 +712,7 @@ export class Game extends Run {
       yaw = angle(origin, aim)
     }
     this.emit('fire', origin, { id: a.id, gun: a.gun, yaw, height: origin.height, side: a.side })
-    this.sound(a, a)
+    this.sound(a, a, yaw)
     // All pellets share one trigger pull even if they hit different guards on different ticks.
     const volley = { hit: false }
     for (let i = 0; i < gun.count; i++) {
