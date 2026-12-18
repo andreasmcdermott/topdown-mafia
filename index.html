@@ -105,7 +105,7 @@
             <path
               d="M6 4Q4 4 3 8L1 15Q1 19 5 17L10 13H18L23 17Q27 19 27 15L25 8Q24 4 22 4H6ZM8 6V11M5.5 8.5H10.5M18 9H20M21 7H23"
             /></svg
-          >Controls
+          >How to play
         </button>
         <button class="secondary difficulty" data-action="difficulty">Difficulty <span></span></button>
       </div>
@@ -130,23 +130,30 @@
     <section id="hud" hidden>
       <div class="objective">
         <div class="eyebrow" id="room"></div>
-        <strong>Clear the Marlowe</strong>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="8"/>
+          <path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>
+        </svg>
         <div id="tally"></div>
       </div>
       <div id="rounds">
         <div class="eyebrow" id="gun"></div>
-        <div id="ammo"></div>
-        <div id="empty" hidden>Empty · Find a drop</div>
+        <div id="ammo" role="img"></div>
       </div>
       <div id="abilities">
-        <div id="dodge"><span id="stride">»</span> Dodge <kbd id="dodgekey">Space</kbd></div>
+        <div id="dodge">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="stride" d="m4 5 7 7-7 7m9-14 7 7-7 7"/></svg>
+          <progress id="recovery" aria-label="Dodge readiness" value="1"></progress>
+        </div>
         <div id="slow">
-          <span id="clock">◷</span> Bullet time <kbd id="slowkey">Shift</kbd>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <g id="clock"><circle cx="12" cy="13" r="9"/><path d="M10 1h4m-2 0v3m0 4v5l4 2m2-9 2-2"/></g>
+          </svg>
           <progress id="charge" aria-label="Bullet time remaining" value="1"></progress>
         </div>
+        <small id="release" hidden></small>
       </div>
-      <div id="take" hidden></div>
-      <div id="hint" hidden></div>
+      <div id="take" hidden><kbd></kbd><span></span></div>
       <button class="pause" data-action="pause" aria-label="Pause game">Ⅱ</button>
     </section>
     <section id="overlay" hidden>
@@ -160,6 +167,7 @@
           <div><dt>Accuracy</dt><dd id="accuracy"></dd></div>
         </dl>
         <div id="manual" hidden>
+          <p>Clear the Marlowe. One hit kills. Take a fallen guard’s weapon when you run dry, or throw yours to stun a guard and steal theirs.</p>
           <table>
             <thead>
               <tr>
@@ -190,12 +198,12 @@
                 <td>RB / R1</td>
               </tr>
               <tr>
-                <td>Dodge / vault</td>
+                <td><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#stride"/></svg>Dodge / vault</td>
                 <td>WASD + Space</td>
                 <td>Left stick + A / Cross</td>
               </tr>
               <tr>
-                <td id="manual-time"></td>
+                <td><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#clock"/></svg><span id="manual-time"></span></td>
                 <td>Hold Shift</td>
                 <td>Hold LT / L2</td>
               </tr>
@@ -216,10 +224,7 @@
               </tr>
             </tbody>
           </table>
-          <p>
-            One shot kills. Throw to stun, then move close to steal or recover a weapon. You can see, shoot
-            and dodge over tables. Pillars and shelves provide cover.
-          </p>
+          <p>Vault tables to dodge fire. Pillars and shelves stop bullets. Release bullet time to recharge. Press H during play to reopen this guide.</p>
         </div>
         <div id="settings" hidden>
           <label>Music <input type="range" id="music" step="10" /><output for="music"></output></label>

@@ -29,7 +29,7 @@ function reflectSettings() {
   }
   const level = difficulties[settings.difficulty]
   for (const label of document.querySelectorAll('.difficulty span')) label.textContent = settings.difficulty
-  $('manual-time').textContent = 'Bullet time · ' + level.bulletTime + ' s'
+  $('manual-time').textContent = 'Bullet time · ' + level.bulletTime + '\u00a0s'
   $('difficulty-detail').textContent =
     level.bulletTime + ' s bullet time · Guards aim for ' + level.Orchestra + '–' + level.Duet + ' s'
   const button = $('settings').querySelector('[data-action="callouts"]')
@@ -120,14 +120,14 @@ function show(mode) {
         'Paused',
         [
           ['resume', 'Resume'],
-          ['how', 'Controls'],
+          ['how', 'How to play'],
           ['settings', 'Settings'],
           ['again', 'Restart'],
           ['menu', 'Main menu'],
         ],
       ],
       settings: ['Settings', [['back', 'Back']]],
-      how: ['Controls', [['back', 'Back']]],
+      how: ['How to play', [['back', 'Back']]],
       won: [
         'All clear',
         [
@@ -202,8 +202,10 @@ function action(cmd) {
   } else if (cmd === 'how' || cmd === 'settings') {
     back = phase
     show(cmd)
-  } else if (cmd === 'back') show(back)
-  else if (cmd === 'menu') show('menu')
+  } else if (cmd === 'back') {
+    if (back === 'play') blockFire = true
+    show(back)
+  } else if (cmd === 'menu') show('menu')
 }
 function cancel() {
   if (phase === 'how' || phase === 'settings') action('back')
@@ -277,6 +279,10 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.target.closest('button') && ['Space', 'Enter'].includes(k)) return
   if (['Space', 'ArrowUp', 'ArrowDown', 'Enter'].includes(k)) e.preventDefault()
+  if (k === 'KeyH' && ['play', 'pause', 'menu', 'how'].includes(phase)) {
+    action(phase === 'how' ? 'back' : 'how')
+    return
+  }
   if (k === 'Escape') {
     cancel()
     return

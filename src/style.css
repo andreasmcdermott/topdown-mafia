@@ -350,14 +350,26 @@ th {
 td:not(:first-child) {
   color: #fff;
 }
+#manual svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.35em;
+  color: var(--gold);
+}
+#manual p {
+  max-width: 29em;
+  margin: 1em auto;
+  font-size: clamp(16px, 2.1vh, 20px);
+}
 #hud {
+  --edge: clamp(14px, 3vw, 56px);
   font-size: clamp(16px, 2.1vh, 24px);
   text-shadow: 0 2px 6px #000;
 }
 .objective,
 #rounds,
 #abilities,
-#hint,
 #take,
 .pause {
   position: absolute;
@@ -365,187 +377,226 @@ td:not(:first-child) {
 .objective,
 #rounds {
   left: 0;
-  padding: 14px 65px 16px 3vw;
-  background: linear-gradient(90deg, #080b15ef, #080b15ad 65%, transparent);
+  padding: 0.65em 3em 0.65em var(--edge);
+  background: linear-gradient(90deg, #070a13f2, #070a13ce 70%, transparent);
 }
 .objective {
   top: 3vh;
+  display: flex;
+  align-items: center;
+  gap: 0.48em;
 }
 .eyebrow,
-#abilities,
-#hint,
-#take {
+#take,
+#release {
   color: var(--gold);
   font-size: 0.87em;
   text-transform: uppercase;
   letter-spacing: 0.15em;
   font-weight: 600;
 }
-.objective strong {
-  font-size: 1.31em;
-  display: block;
-  letter-spacing: 0.025em;
-  margin: 0.15em 0 0.22em;
+#room {
+  padding-right: 1em;
+  margin-right: 0.28em;
+  border-right: 1px solid #efbf7480;
+}
+.objective svg {
+  width: 1em;
+  height: 1em;
 }
 #tally {
-  display: flex;
-  gap: 3px;
-  align-items: center;
-}
-#tally i {
-  width: clamp(4px, 0.48vw, 9px);
-  height: 0.24em;
-  background: #eddcc561;
-}
-#tally i.done {
-  background: #ffc570;
-}
-#tally span {
-  font-size: 0.87em;
-  margin-left: 5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
 }
 #rounds {
   bottom: 3.1vh;
-  min-width: 225px;
 }
 #ammo {
-  display: flex;
+  display: grid;
+  grid-template-columns: 2.45em auto;
+  column-gap: 0.8em;
   align-items: center;
-  gap: 4px;
-  font-weight: 600;
+  margin-top: 0.24em;
+  height: 2.52em;
 }
 #ammo span {
-  font-size: 2.4em;
-  line-height: 1.09;
-  margin-right: 8px;
+  font-size: 2.65em;
+  font-weight: 600;
+  line-height: 0.94;
+  grid-row: 1 / -1;
+  font-variant-numeric: tabular-nums;
 }
-#ammo i {
-  width: 5px;
-  height: 1.1em;
-  background: #fde7be;
-  border-radius: 3px 3px 0 0;
+#ammo.empty span {
+  color: #ff785f;
 }
-#ammo[data-gun='Twins'] i:nth-of-type(9) {
-  margin-left: 6px;
+#ammo:is([data-gun="Twins"], [data-gun="Orchestra"]) {
+  grid-template-rows: repeat(2, 1fr);
 }
-#ammo[data-gun='Orchestra'] {
-  display: grid;
-  grid-template-columns: auto repeat(20, 4px);
-  grid-template-rows: repeat(2, 0.67em);
-  gap: 3px;
-  margin: 0.62em 0;
+.magazine {
+  display: flex;
+  align-items: center;
+  gap: 0.22em;
+  filter: drop-shadow(0 1px 2px #000b);
 }
-#ammo[data-gun='Orchestra'] span {
-  grid-row: span 2;
+.magazine svg {
+  width: 1.45em;
+  height: 0.95em;
+  fill: #ffeed3;
+  stroke: none;
+  margin-right: 0.24em;
 }
-#ammo[data-gun='Orchestra'] i {
-  width: 4px;
-  height: 100%;
+[data-hand="Onyx"] svg {
+  fill: #94a8be;
 }
-#empty {
-  color: #ff7359;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+/* Copper nose, brass case and a grooved rim. Empty slots keep their position. */
+.magazine i {
+  width: 0.43em;
+  height: 1.05em;
+  border-radius: 50% 50% 1px 1px / 27% 27% 1px 1px;
+  background:
+    linear-gradient(90deg, #62280038, #fff7cc82 35%, transparent 62%, #56290966),
+    linear-gradient(#d5854d 29%, #6e3d18 29% 35%, #ffc969 35% 82%, #96511f 82% 90%, #ffe196 90%);
+  transition: opacity 90ms;
+}
+.magazine i.spent {
+  opacity: 0.2;
+  filter: grayscale(1);
+}
+[data-gun="Orchestra"] .magazine {
+  gap: 0.11em;
+}
+[data-gun="Orchestra"] i {
+  width: 0.3em;
+  height: 0.94em;
+}
+[data-gun="Orchestra"] i:nth-child(5n + 6) {
+  margin-left: 0.22em;
+}
+[data-gun="Duet"] .magazine {
+  gap: 0.55em;
+}
+[data-gun="Duet"] i {
+  position: relative;
+  width: 0.85em;
+  height: 2.06em;
+  border-radius: 2px 2px 0 0;
+  border-top: 2px solid #f78964;
+  background:
+    linear-gradient(90deg, #680e0088, #fff6 28%, transparent 53%, #24040077),
+    linear-gradient(transparent 70%, #ffc35e 70% 91%, #985216 91%),
+    repeating-linear-gradient(90deg, #ea3427 0 2px, #c3221e 2px 3px);
+}
+[data-gun="Duet"] i::after {
+  content: '';
+  position: absolute;
+  inset: auto -9% 0;
+  height: 8%;
+  background: #ffe2a0;
+}
+[data-gun="Revolver"] .magazine {
+  width: 2.62em;
+  height: 2.62em;
+  border-radius: 50%;
+  border: 1px solid #adc0d2;
+  justify-content: center;
+  background: radial-gradient(circle, #b0afaa 6%, #262935 9% 60%, #596073 72%);
+}
+[data-gun="Revolver"] i {
+  position: absolute;
+  width: 0.69em;
+  height: 0.69em;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffecc2 16%, #905222 21% 32%, #f6bf66 36% 53%, #fff3bd 59%);
+  box-shadow: 0 0 0 1px #0b0b10;
+  transform: rotate(var(--angle, 0deg)) translateY(-0.82em);
+}
+[data-gun="Revolver"] i:nth-child(2) { --angle: 60deg; }
+[data-gun="Revolver"] i:nth-child(3) { --angle: 120deg; }
+[data-gun="Revolver"] i:nth-child(4) { --angle: 180deg; }
+[data-gun="Revolver"] i:nth-child(5) { --angle: 240deg; }
+[data-gun="Revolver"] i:nth-child(6) { --angle: 300deg; }
+[data-gun="Revolver"] i.spent {
+  opacity: 1;
+  background: #080a11;
+  box-shadow: 0 0 0 1px #636471;
 }
 #abilities {
-  bottom: 4.6vh;
-  right: 3vw;
+  bottom: 3.1vh;
+  right: 0;
   display: grid;
-  justify-items: end;
-  gap: 3px;
+  gap: 0.45em;
+  padding: 0.8em var(--edge) 0.8em 3em;
+  background: linear-gradient(-90deg, #070a13f2, #070a13ce 70%, transparent);
 }
 #slow,
 #dodge {
   display: flex;
   align-items: center;
-  gap: 9px;
-  color: var(--ivory);
-  background: #060812b5;
-  padding: 8px 13px;
-}
-#clock,
-#stride {
-  font: 25px/1 Georgia;
+  gap: 0.6em;
   color: var(--gold);
 }
-#dodge.recovering {
-  color: #b1a698;
-  background:
-    linear-gradient(var(--gold), var(--gold)) bottom left / var(--ready) 2px no-repeat,
-    #060812b5;
+#abilities svg {
+  width: 1.15em;
+  height: 1.15em;
+  stroke-width: 2;
 }
-#dodge.active {
-  color: #ffe194;
+#dodge {
+  color: var(--ivory);
 }
-#slow {
-  position: relative;
-  padding-bottom: 13px;
-  --charge: var(--gold);
-}
-#slowkey {
-  min-width: 4.9em;
-  text-align: center;
-}
-#charge {
+#dodge.recovering { color: #b1a698; }
+#dodge.active { color: #ffcc74; }
+.slow #slow { color: #a0fffa; }
+#abilities progress {
   appearance: none;
-  position: absolute;
-  bottom: 4px;
-  left: 13px;
-  width: calc(100% - 26px);
-  height: 4px;
+  height: 0.26em;
+  width: clamp(72px, 10vw, 178px);
+  color: inherit;
   border: 0;
-  background: #fff0d430;
+  background: #fff0d43b;
 }
-#charge::-webkit-progress-bar {
-  background: transparent;
+#abilities progress::-webkit-progress-bar { background: transparent; }
+#abilities progress::-webkit-progress-value { background: currentColor; }
+#abilities progress::-moz-progress-bar { background: currentColor; }
+#release {
+  position: absolute;
+  bottom: 100%;
+  right: var(--edge);
+  white-space: nowrap;
 }
-#charge::-webkit-progress-value {
-  background: var(--charge);
-}
-#charge::-moz-progress-bar {
-  background: var(--charge);
-}
-.slow #slow {
-  --charge: #a0fffa;
-}
-.slow #slow,
-.slow #clock {
-  color: #a0fffa;
-}
-kbd {
-  border: 1px solid #eee4ce99;
-  padding: 0.14em 0.47em;
-  font: 600 0.9em var(--type);
-  letter-spacing: 0.1em;
-}
-#take,
-#hint {
+#take {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
   bottom: 4%;
   left: 50%;
   transform: translateX(-50%);
-  background: #080c16e8;
+  background: #080c16ed;
   white-space: nowrap;
-  padding: 12px 20px;
-  border-bottom: 2px solid currentColor;
-  letter-spacing: 0.08em;
-}
-#hint {
-  bottom: 6%;
+  padding: 0.52em 0.85em;
+  letter-spacing: 0.09em;
+  border-bottom: 1px solid var(--gold);
   color: var(--ivory);
-  border: none;
 }
-@media (max-width: 1050px) {
-  #hint {
-    bottom: 20%;
-    white-space: normal;
-    width: min(90%, 550px);
-    text-align: center;
-  }
+#take kbd {
+  color: var(--ink);
+  background: var(--gold);
+  padding: 0.1em 0.36em;
+  font: 600 1em var(--type);
+  text-shadow: none;
 }
-@media (max-width: 800px) {
-  #take {
-    bottom: 20%;
-  }
+@media (max-width: 850px) {
+  #take { bottom: calc(4vh + 5.1rem); }
+}
+@media (max-width: 520px) {
+  #hud { font-size: 14px; }
+  #rounds { padding-right: 1.5em; }
+  #abilities { padding-left: 1.5em; }
+  #room { max-width: 40vw; }
+  .modal:has(#manual:not([hidden])) h2 { font-size: 10.2vw; }
+  #manual p { margin: 0.75em auto; }
+  #manual td, #manual th { padding: 0.48vh 3px; }
+  #manual th { letter-spacing: 0.04em; }
+  #manual svg { margin-right: 0.2em; }
 }
 .pause {
   top: 3.2vh;
@@ -565,10 +616,6 @@ kbd {
     letter-spacing: 0.17em;
     gap: 10px;
   }
-  #hint {
-    bottom: 21%;
-    font-size: 0.72em;
-  }
   .modal {
     padding: 20px 10px;
   }
@@ -583,9 +630,6 @@ kbd {
   .secondary {
     margin-top: 3px;
     padding: 8px;
-  }
-  #hint {
-    display: none;
   }
   .objective,
   #rounds {

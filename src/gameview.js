@@ -5,6 +5,7 @@ import { propView } from './propview.js'
 import { hotel } from './hotel.js'
 import { effects } from './effects.js'
 import { casings } from './casings.js'
+import { ammoDisplay } from './ammo.js'
 import { sound } from './audio.js'
 import { dist, padAimDistance, usable, weapons, STUN_SECONDS, THROW_SECONDS, DODGE_COOLDOWN } from './sim.js'
 import { bounds, roomAt, rooms, walls, combatHeight } from './level.js'
@@ -42,8 +43,8 @@ export function makeView(game, settings) {
     shake = 0,
     step = 0,
     stamp = '',
-    slow = false,
-    startTime = 0
+    slow = false
+  const updateAmmo = ammoDisplay($('ammo'))
   const focus = new T.Vector2(),
     actors = [],
     drops = [],
@@ -67,7 +68,6 @@ export function makeView(game, settings) {
     step = 0
     slow = false
     stamp = ''
-    startTime = 0
     focus.set(g.player.x, g.player.y)
     for (const o of level.props.values()) o.visible = true
     while (actors.length) {
@@ -329,14 +329,16 @@ export function makeView(game, settings) {
     for (const d of game.drops) {
       if (!usable(d) && p.gun) continue
       const [x, y] = pixel(d, 0.12)
-      const c = game.near === d ? '#fff1cf' : '#ffc85d'
-      arc(x, y, Math.max(13, (0.69 * h) / zoom), 0, tau, c, 1.5)
-      if (game.near === d) continue
-      labels.fillStyle = c
-      labels.font = '600 15px "Barlow Condensed"'
-      labels.textAlign = 'center'
-      const label = d.gun === 'Bat' ? 'BAT' : d.gun.toUpperCase() + '  ·  ' + d.ammo
-      labels.fillText(label, x, y + (1.02 * h) / zoom)
+      const near = game.near === d
+      const radius = Math.max(13, (0.59 * h) / zoom)
+      if (near) arc(x, y, radius, 0, tau, '#fff1cf', 1.6)
+      else {
+        // Leave gaps around distant drops so the weapon itself stays legible.
+        for (let i = 0; i < 4; i++) {
+          const angle = i * tau / 4
+          arc(x, y, radius, angle - 0.42, angle + 0.42, '#ffc85d', 1.5)
+        }
+      }
     }
     if (notes.length) {
       labels.save()
@@ -376,67 +378,37 @@ export function makeView(game, settings) {
     const p = game.player,
       n = game.enemies.filter((e) => !e.alive).length,
       d = game.near
-    const id = [
-      n,
-      roomAt(p),
-      p.gun,
-      p.ammo,
-      pointer.pad,
-      !!p.dodgeCool,
-      !!p.dodge,
-      d?.id,
-      !!d?.stun,
-      game.slow,
-      game.slowExhausted,
-      game.throws.length,
-      startTime < 5,
-    ].join('/')
-    if (p.dodgeCool) $('dodge').style.setProperty('--ready', 100 * (1 - p.dodgeCool / DODGE_COOLDOWN) + '%')
+    const recovery = $('recovery')
+    const ready = 1 - p.dodgeCool / DODGE_COOLDOWN
+    if (recovery.value !== ready) recovery.value = ready
     const charge = $('charge')
     const fraction = game.slowRemaining / game.difficulty.bulletTime
     if (charge.value !== fraction) charge.value = fraction
+    const id = [
+      n, roomAt(p), p.gun, p.ammo, p.side, pointer.pad, !!p.dodgeCool, !!p.dodge,
+      d?.id, d?.gun, d?.ammo, !!d?.stun, game.slowExhausted,
+    ].join('/')
     if (id === stamp) return
     stamp = id
     $('room').textContent = rooms[roomAt(p)].name
-    $('tally').innerHTML =
-      game.enemies.map((_, i) => '<i class="' + (i < n ? 'done' : '') + '"></i>').join('') +
-      '<span>' +
-      n +
-      ' / ' +
-      game.enemies.length +
-      '</span>'
+    $('tally').textContent = n + ' / ' + game.enemies.length
+    $('tally').setAttribute('aria-label', n + ' of ' + game.enemies.length + ' guards down')
     $('gun').textContent = p.gun ? weapons[p.gun].name : 'Unarmed'
-    $('ammo').hidden = !p.gun
-    $('ammo').dataset.gun = p.gun || ''
-    const bat = p.gun === 'Bat'
-    if (bat) $('ammo').textContent = (pointer.pad ? 'RT' : 'Left click') + ' · Swing'
-    else $('ammo').innerHTML = '<span>' + String(p.ammo).padStart(2, '0') + '</span>' + '<i></i>'.repeat(p.ammo)
-    $('empty').hidden = usable(p) || (!!d && (!p.gun || usable(d)))
-    const key = pointer.pad ? 'X' : 'E'
-    if (!p.gun) $('empty').textContent = game.throws.length ? 'Weapon in flight' : key + ' · Pick up or steal'
-    else
-      $('empty').textContent = game.drops.some(usable)
-        ? 'Empty · Find a drop'
-        : 'Empty · ' + (pointer.pad ? 'RB' : 'Right click') + ' to stun'
+    updateAmmo(p)
     $('dodge').classList.toggle('recovering', !!p.dodgeCool)
     $('dodge').classList.toggle('active', !!p.dodge)
-    $('dodgekey').textContent = pointer.pad ? 'A' : 'Space'
-    $('slowkey').textContent = game.slow ? 'Active' : game.slowExhausted ? 'Release' : pointer.pad ? 'LT' : 'Shift'
-    $('hint').hidden = startTime >= 5 || !!d || !p.gun || bat
-    $('hint').textContent = pointer.pad
-      ? 'Left stick · Move　/　Right stick · Aim　/　RT · Fire　/　RB · Throw'
-      : 'WASD · Move　/　Left click · Fire　/　Right click · Throw　/　E · Swap'
-    $('take').hidden = !d
-    if (d) {
-      const action = d.stun ? 'Steal' : 'Take'
-      const rounds = d.gun === 'Bat' ? '' : ` · ${d.ammo} ${d.ammo === 1 ? 'round' : 'rounds'}`
-      $('take').textContent = usable(d) || !p.gun
-        ? `${key} / ${action} ${weapons[d.gun].name}${rounds}`
-        : 'Empty weapon'
+    $('release').hidden = !game.slowExhausted
+    $('release').textContent = pointer.pad ? 'Release LT' : 'Release Shift'
+    const take = $('take')
+    take.hidden = !d || (!usable(d) && !!p.gun)
+    if (!take.hidden) {
+      take.querySelector('kbd').textContent = pointer.pad ? 'X' : 'E'
+      const action = d.stun ? 'Steal ' : ''
+      const rounds = d.gun === 'Bat' ? '' : ' · ' + d.ammo
+      take.querySelector('span').textContent = action + weapons[d.gun].name + rounds
     }
   }
   function update(dt, elapsed, pointer) {
-    startTime += elapsed
     const p = game.player
     if (slow !== game.slow) {
       slow = game.slow

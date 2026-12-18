@@ -22,8 +22,11 @@ The 54 × 30 metre floor has 19 automatic doors. Start in the quiet lobby and he
 | Throw to stun | Right click | RB / R1 |
 | Pick up, swap or steal | E near a drop or stunned guard | X / Square |
 | Pause or resume | Esc | Start / Options |
+| How to play | H | Pause, then select How to play |
 | Restart | Backspace | Y / Triangle |
 | Menu | W and S or arrows, Enter, Esc | D-pad or left stick, A / Cross, B / Circle |
+
+Open **How to play** from either menu or press **H** during play. The guide pauses the game. Press **H** or **Esc** to return.
 
 The sliders icon on the title screen and **Settings** on the pause menu control difficulty, music, effects and guard callouts. Use the mouse or select a row and adjust it with the left and right arrow keys or D-pad. The speaker icon mutes all sound. Settings are remembered when browser storage is available.
 
@@ -33,15 +36,15 @@ Press a pad button while the game tab is active so the browser exposes the contr
 - Throw your current weapon to stun the first guard it hits for 2.5 seconds of game time. The gold ring counts down until the guard recovers. A throw won't alert nearby rooms. Even empty weapons work, and the starting pistols travel together. Pick up the weapon where it lands to recover its remaining rounds, or take another drop.
 - Move close while the gold ring is visible and press E or X / Square to steal the guard’s weapon. A loaded weapon on a stunned guard takes priority over your throw on the floor. Your thrown weapon stays where it landed. The guard recovers unarmed and can still attack up close.
 - Only guards in the room where a shot was fired hear it. Guards can still see through open doors. Thirteen patrol fixed routes. Eleven hold posts, turning toward local sounds while armed. A question mark means investigation and an exclamation mark means visual contact.
-- Dodging locks in the direction you were moving while leaving aim independent. A dodge covers up to 2.7 metres in 0.32 seconds. You evade hits for the first 0.24 seconds, then become vulnerable as you land. Dodge toward nearby low furniture to vault it and scatter loose items. Rook can stretch the jump to just under four metres if there is space to land. Tall cover and walls still stop him. The gold bar beneath Dodge fills over 0.85 seconds before you can jump again. All timings use game time.
-- Bullet time slows the simulation to 27% while aiming stays responsive. The meter holds two to four real seconds depending on difficulty and refills from empty in six seconds at normal speed. You can spend a partial charge. If it runs out, release Shift or LT / L2 before activating it again. Pausing freezes the meter. A red line signals an imminent enemy shot.
-- Rook starts with 16 rounds in Pearl & Onyx, eight per pistol. The Duet holds two shots and the Orchestra holds 40. Only guards can reload. Replacing a weapon gives exactly the rounds left in the weapon you take. Unused rounds in the old weapon are discarded. Empty drops do not replenish ammo. If there are no loaded drops, throw your empty weapon to stun a guard and steal theirs.
+- Dodging locks in the direction you were moving while leaving aim independent. A dodge covers up to 2.7 metres in 0.32 seconds. You evade hits for the first 0.24 seconds, then become vulnerable as you land. Dodge toward nearby low furniture to vault it and scatter loose items. Rook can stretch the jump to just under four metres if there is space to land. Tall cover and walls still stop him. The bar next to the double chevron fills over 0.85 seconds before you can jump again. All timings use game time.
+- Bullet time slows the simulation to 27% while aiming stays responsive. The stopwatch meter holds two to four real seconds depending on difficulty and refills from empty in six seconds at normal speed. You can spend a partial charge. If it runs out, release Shift or LT / L2 before activating it again. Pausing freezes the meter. A red line signals an imminent enemy shot.
+- Rook starts with 16 rounds in Pearl & Onyx, eight per pistol. The top row tracks Pearl in the right hand and the bottom row tracks Onyx in the left. The Duet shows two red shells, the revolver shows its six chambers, and the Orchestra shows 40 rounds in groups of five. Only guards can reload. Replacing a weapon gives exactly the rounds left in the weapon you take. Unused rounds in the old weapon are discarded. Empty drops do not replenish ammo. If there are no loaded drops, throw your empty weapon to stun a guard and steal theirs.
 - Nell fires two shots before a 1.75-second reload. Bruno keeps firing in a sweeping pattern while Rook stays in sight. He reloads for 2.45 seconds after 40 rounds. A blue ring fills while a guard reloads. Stuns pause the timer. Taking a weapon before the reload finishes leaves it empty.
 - The level is a single encounter with immediate retries. There is no save system or controller remapping. The vehicles are scenery. The title screen features the Regent. [See the River Run chase concept and level notes](LEVELS.md).
 
 ### Close quarters
 
-[Watch a staged revolver theft, a dodge and a bat strike](previews/CloseQuarters.mp4)
+[Watch a staged revolver theft, a dodge and a bat strike](previews/CloseQuarters.mp4) · [See the four ammunition displays](previews/Ammo.png)
 
 - **Vince** wears a cream bowler and a blue suit. Look for him at the north end of the lounge. His revolver holds six rounds and fires quick, individually aimed bullets. When he reloads, all six cases come out together. It takes him 2.1 seconds. If you take the revolver you get the remaining rounds.
 - **Slug** wears a rust coat and carries a baseball bat. He patrols the Long Bar, Grand Ballroom, Supper Club and Card Room. He runs around obstacles and commits to the red arc when he winds up. Dodge out of the arc, interrupt him with a throw, or keep a desk between you. Take his bat and use the fire button to swing. One swing can hit several guards within 1.55 metres. You can also throw and recover the bat.
