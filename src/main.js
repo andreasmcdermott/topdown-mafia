@@ -4,25 +4,33 @@ import { loadModels } from './assets.js'
 import { street } from './street.js'
 import { Game, STEP, difficulties } from './sim.js'
 import { initPhysics } from './ragdolls.js'
+import { marlowe } from './level.js'
+import { freight } from './freight.js'
+import { Crossing, Escape, river, getaway } from './road.js'
+import { roadView } from './roadview.js'
 import { makeView } from './gameview.js'
-import { enableAudio, toggleSound, sound, setMix, setVolumes, nextTrack } from './audio.js'
+import { enableAudio, motor, toggleSound, sound, setMix, setVolumes, nextTrack } from './audio.js'
 
-const paths = import.meta.glob(['../models/*.glb', '!../models/Lark.glb'], {
+const paths = import.meta.glob('../models/*.glb', {
   query: '?url',
   import: 'default',
   eager: true,
 })
 const $ = (id) => document.getElementById(id)
-const levels = Object.keys(difficulties)
+const maps = [marlowe, river, freight, getaway]
+const views = new Map()
+const difficultyNames = Object.keys(difficulties)
 const settings = { music: 60, effects: 100, callouts: true, difficulty: 'Hard' }
 try {
   const saved = JSON.parse(localStorage.getItem('marlowe.settings'))
-  if (levels.includes(saved?.difficulty)) settings.difficulty = saved.difficulty
+  if (difficultyNames.includes(saved?.difficulty)) settings.difficulty = saved.difficulty
   if (typeof saved?.callouts === 'boolean') settings.callouts = saved.callouts
   for (const name of ['music', 'effects'])
     if (Number.isFinite(saved?.[name])) settings[name] = Math.max(0, Math.min(100, saved[name]))
-} catch { /* Offline files can have storage disabled. */ }
-function reflectSettings() {
+} catch {
+  /* Offline files can have storage disabled. */
+}
+function reflectSettings(map = marlowe) {
   for (const name of ['music', 'effects']) {
     $(name).value = settings[name]
     $(name).nextElementSibling.value = $(name).value + '%'
@@ -31,17 +39,23 @@ function reflectSettings() {
   for (const label of document.querySelectorAll('.difficulty span')) label.textContent = settings.difficulty
   $('manual-time').textContent = 'Bullet time · ' + level.bulletTime + '\u00a0s'
   $('difficulty-detail').textContent =
-    level.bulletTime + ' s bullet time · Guards aim for ' + level.Orchestra + '–' + level.Duet + ' s'
+    map === getaway
+      ? getaway.limits[settings.difficulty] + ' seconds to escape'
+      : map === river
+        ? level.bulletTime + ' s bullet time · Gunmen aim for ' + level.Revolver + ' s'
+        : level.bulletTime + ' s bullet time · Guards aim for ' + level.Orchestra + '–' + level.Duet + ' s'
   const button = $('settings').querySelector('[data-action="callouts"]')
   button.setAttribute('aria-pressed', settings.callouts)
   button.querySelector('span').textContent = settings.callouts ? 'On' : 'Off'
   setVolumes(settings.music, settings.effects)
-  try { localStorage.setItem('marlowe.settings', JSON.stringify(settings)) } catch {}
+  try {
+    localStorage.setItem('marlowe.settings', JSON.stringify(settings))
+  } catch {}
 }
 reflectSettings()
 $('settings').addEventListener('input', (e) => {
   settings[e.target.id] = e.target.valueAsNumber
-  reflectSettings()
+  reflectSettings(game.map)
 })
 const keys = new Set(),
   pointer = { x: innerWidth * 0.5, y: innerHeight * 0.22, down: false, pad: false }
@@ -76,14 +90,16 @@ function clear() {
 }
 function options() {
   if (phase === 'menu') return Array.from(document.querySelectorAll('#home button, #tools button'))
-  if (phase === 'settings') return Array.from(document.querySelectorAll('#settings input, #settings button, #options button'))
+  if (phase === 'levels') return Array.from(document.querySelectorAll('#levels button, #options button'))
+  if (phase === 'settings')
+    return Array.from(document.querySelectorAll('#settings input, #settings button, #options button'))
   return Array.from($('options').querySelectorAll('button'))
 }
 function changeDifficulty(direction) {
-  const index = levels.indexOf(settings.difficulty)
-  settings.difficulty = levels[(index + direction + levels.length) % levels.length]
+  const index = difficultyNames.indexOf(settings.difficulty)
+  settings.difficulty = difficultyNames[(index + direction + difficultyNames.length) % difficultyNames.length]
   game.setDifficulty(settings.difficulty)
-  reflectSettings()
+  reflectSettings(game.map)
 }
 function adjustLevel(direction) {
   const item = options()[select]
@@ -97,6 +113,34 @@ function highlight(next) {
   if (!buttons.length) return
   select = (next + buttons.length) % buttons.length
   buttons.forEach((b, i) => b.classList.toggle('focus', select === i))
+}
+function guide(map) {
+  const drive = map === getaway
+  const road = drive || map === river
+  $('foot-controls').hidden = road
+  $('road-controls').hidden = !road
+  $('manual').querySelector('p').hidden = road
+  $('mission').textContent = map === freight ? 'Clear Pier 7.' : 'Clear the Marlowe.'
+  $('manual').querySelector('p:last-child').textContent = drive
+    ? 'Reach Port Mercy before time runs out. The clock starts on acceleration. Crashes cost speed.'
+    : road
+      ? 'Survive the crossing. Duck as the warning ring turns red. You can’t shoot while ducking. Make your 16 rounds count.'
+      : 'Vault low cover to dodge fire. Pillars and shelves stop bullets. Release bullet time to recharge. Press H during play to reopen this guide.'
+  if (!road) return
+  const rows = drive
+    ? [
+        ['Steer', 'A / D', 'Left stick'],
+        ['Accelerate', 'W', 'RT / R2'],
+        ['Brake', 'S', 'LT / L2'],
+      ]
+    : [
+        ['Aim', 'Mouse', 'Right stick'],
+        ['Fire', 'Left click', 'RT / R2'],
+        ['Duck', 'Space', 'A / Cross'],
+        [$('manual-time').textContent, 'Hold Shift', 'Hold LT / L2'],
+      ]
+  rows.push(['Pause', 'Esc', 'Start'], ['Restart', 'Backspace', 'Y / Triangle'])
+  $('road-controls').innerHTML = rows.map((row) => '<tr><td>' + row.join('</td><td>') + '</td></tr>').join('')
 }
 function show(mode) {
   phase = mode
@@ -113,9 +157,18 @@ function show(mode) {
   $('marks').hidden = !playing
   document.body.classList.toggle('live', live)
   document.body.classList.toggle('slow', live && game.slow)
+  const drive = game.map === getaway
+  const chase = game.map === river
+  if (!live) motor(null)
+  $('home').querySelector('[data-action="play"] span').textContent =
+    game.map === marlowe ? 'Start game' : 'Play ' + game.map.name
   if (!playing && !home) {
+    $('chapter').querySelector('span').textContent = mode === 'levels' ? 'Port Mercy  ·  1929' : game.map.name
+    $('levels').hidden = mode !== 'levels'
+    if (mode === 'how') guide(game.map)
     const count = game.enemies.filter((e) => !e.alive).length
     const [name, choices] = {
+      levels: ['Choose level', [['back', 'Back']]],
       pause: [
         'Paused',
         [
@@ -123,32 +176,43 @@ function show(mode) {
           ['how', 'How to play'],
           ['settings', 'Settings'],
           ['again', 'Restart'],
+          ['levels', 'Choose level'],
           ['menu', 'Main menu'],
         ],
       ],
       settings: ['Settings', [['back', 'Back']]],
       how: ['How to play', [['back', 'Back']]],
       won: [
-        'All clear',
+        drive ? 'Escaped' : chase ? 'Across the river' : 'All clear',
         [
           ['again', 'Play again'],
+          ['levels', 'Choose level'],
           ['menu', 'Main menu'],
         ],
       ],
       dead: [
-        game.deathByBat ? 'Knocked out' : 'Shot down',
+        drive ? 'Time’s up' : game.deathByBat ? 'Knocked out' : 'Shot down',
         [
           ['again', 'Retry'],
+          ['levels', 'Choose level'],
           ['menu', 'Main menu'],
         ],
       ],
     }[mode]
     $('headline').textContent = name
     $('results').hidden = !['pause', 'dead', 'won'].includes(mode)
-    $('score').textContent = count + ' / ' + game.enemies.length
-    $('elapsed').textContent = elapsed.toFixed(1) + ' s'
-    $('shot-count').textContent = game.hits + ' / ' + game.fired
-    $('accuracy').textContent = game.fired ? Math.round(100 * game.hits / game.fired) + '%' : '—'
+    const headings = $('results').querySelectorAll('dt')
+    headings[0].textContent = drive ? 'Distance' : chase ? 'Gunmen down' : 'Guards down'
+    headings[2].textContent = drive ? 'Crashes' : 'Hits / shots'
+    headings[3].textContent = drive ? 'Time left' : 'Accuracy'
+    $('score').textContent = drive ? Math.floor(game.distance) + ' m' : count + ' / ' + game.enemies.length
+    $('elapsed').textContent = (drive ? game.time : elapsed).toFixed(1) + ' s'
+    $('shot-count').textContent = drive ? game.crashes : game.hits + ' / ' + game.fired
+    $('accuracy').textContent = drive
+      ? Math.max(0, game.limit - game.time).toFixed(1) + ' s'
+      : game.fired
+        ? Math.round((100 * game.hits) / game.fired) + '%'
+        : '—'
     $('settings').hidden = mode !== 'settings'
     $('manual').hidden = mode !== 'how'
     $('options').innerHTML = choices
@@ -164,11 +228,29 @@ function show(mode) {
       )
       .join('')
   }
-  if (pointer.pad) highlight(0)
+  if (pointer.pad || mode === 'levels') highlight(mode === 'levels' ? maps.indexOf(game.map) : 0)
 }
-function start() {
-  game = new Game(1929, settings.difficulty)
-  view.reset(game)
+function start(map = game.map) {
+  const drive = map === getaway
+  const road = drive || map === river
+  game = drive
+    ? new Escape(map, settings.difficulty)
+    : road
+      ? new Crossing(map, settings.difficulty)
+      : new Game(1929, settings.difficulty, map)
+  view = views.get(map)
+  if (view) view.reset(game)
+  else {
+    view = road ? roadView(game) : makeView(game, settings)
+    views.set(map, view)
+  }
+  document.title = 'Gilt & Lead • ' + map.name
+  $('timer').hidden = !drive
+  $('abilities').hidden = drive
+  $('ammo').hidden = drive
+  document.querySelector('.objective svg').style.display = road ? 'none' : ''
+  $('recovery').setAttribute('aria-label', map === river ? 'Duck readiness' : 'Dodge readiness')
+  reflectSettings(game.map)
   elapsed = 0
   padYaw = game.player.yaw
   show('play')
@@ -183,7 +265,7 @@ function action(cmd) {
   if (cmd === 'nextTrack') nextTrack()
   if (cmd === 'callouts') {
     settings.callouts = !settings.callouts
-    reflectSettings()
+    reflectSettings(game.map)
   }
   if (cmd === 'audio') {
     $('audio').classList.toggle('mute', toggleSound())
@@ -194,12 +276,14 @@ function action(cmd) {
     if (document.fullscreenElement) document.exitFullscreen()
     else document.documentElement.requestFullscreen?.().catch(() => {})
   }
+  const chosen = maps.find((map) => map.id === cmd)
+  if (phase === 'levels' && chosen) return start(chosen)
   if (cmd === 'play' || cmd === 'again') start()
   else if (cmd === 'pause' && phase === 'play') show('pause')
   else if (cmd === 'resume') {
     show('play')
     blockFire = true
-  } else if (cmd === 'how' || cmd === 'settings') {
+  } else if (cmd === 'how' || cmd === 'settings' || cmd === 'levels') {
     back = phase
     show(cmd)
   } else if (cmd === 'back') {
@@ -208,13 +292,13 @@ function action(cmd) {
   } else if (cmd === 'menu') show('menu')
 }
 function cancel() {
-  if (phase === 'how' || phase === 'settings') action('back')
+  if (phase === 'how' || phase === 'settings' || phase === 'levels') action('back')
   else if (phase === 'play') action('pause')
   else if (phase === 'pause') action('resume')
   else if (['won', 'dead'].includes(phase)) action('menu')
 }
 document.addEventListener('focusin', (e) => {
-  if (phase === 'settings') {
+  if (phase === 'settings' || phase === 'levels') {
     const index = options().indexOf(e.target)
     if (index >= 0) highlight(index)
   }
@@ -263,6 +347,10 @@ function movement(x = 0, y = 0) {
 // Accept either order of the chord and retain quick taps between rendered frames.
 function queueDodge(direction) {
   dodgeUntil = performance.now() + 100
+  if (game.map === river) {
+    dodgeDirection = { x: 0, y: 0 }
+    return
+  }
   dodgeDirection = direction.x || direction.y ? direction : null
 }
 window.addEventListener('keydown', (e) => {
@@ -355,6 +443,8 @@ function readInput() {
   prevButtons = buttons
   return {
     ...movement(x, y),
+    gas: keys.has('KeyW') ? 1 : blockFire ? 0 : pad?.buttons[7]?.value || 0,
+    brake: keys.has('KeyS') ? 1 : pad?.buttons[6]?.value || 0,
     ...(pointer.pad ? { yaw: padYaw } : view.aim(pointer.x, pointer.y)),
     slow: keys.has('ShiftLeft') || keys.has('ShiftRight') || !!buttons[6],
     fire: pointer.down || (!!buttons[7] && !blockFire),
@@ -370,7 +460,7 @@ function draw(now) {
   const dt = Math.min(0.083, Math.max(0, (now - last) / 1000))
   last = now
   const input = readInput()
-  if (phase === 'menu' || (['how', 'settings'].includes(phase) && back === 'menu')) {
+  if (phase === 'menu' || (['how', 'settings', 'levels'].includes(phase) && back === 'menu')) {
     menu.update(dt, innerWidth / innerHeight)
     renderer.render(menu.scene, menu.cam)
   } else {
@@ -416,6 +506,7 @@ async function boot() {
   game = new Game(1929, settings.difficulty)
   menu = street()
   view = makeView(game, settings)
+  views.set(marlowe, view)
   $('loading').hidden = true
   show('menu')
   renderer.setAnimationLoop(draw)

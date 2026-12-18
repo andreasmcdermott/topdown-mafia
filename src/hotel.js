@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { tableLayout, pocketRadius } from './billiards.js'
 import { builder, canvasMap, plane, halo, sun } from './geometry.js'
+import { industrialProp, terminalFloor } from './terminal.js'
 import { gap, rooms, bounds } from './level.js'
 const brass = 0xdca65a,
   bronz = 0x986438,
@@ -300,8 +301,10 @@ function decorate(b, r) {
 }
 export function hotel(scene, game) {
   scene.background = new T.Color(0x100f16)
-  scene.add(floor())
-  scene.add(new T.HemisphereLight(0xffebc5, 0x9b7fa3, 1.42))
+  const { bounds } = game.map
+  const freight = game.map.id === 'freight'
+  scene.add(freight ? terminalFloor(game.map) : floor())
+  scene.add(new T.HemisphereLight(freight ? 0xc7dcff : 0xffebc5, 0x9b7fa3, 1.42))
   const cx = (bounds.left + bounds.right) / 2,
     cy = (bounds.top + bounds.bottom) / 2
   const k = sun(scene, cx - 6, 25, cy - 5, 1.94, Math.hypot(bounds.right - cx, bounds.bottom - cy) + 1)
@@ -313,7 +316,7 @@ export function hotel(scene, game) {
     const movable = isFinite(r.hp)
     const structural = r.kind === 'column' || r.kind === 'wall'
     const bucket = movable ? builder() : structural ? masonry : b
-    decorate(bucket, r)
+    if (!freight || !industrialProp(bucket, r)) decorate(bucket, r)
     let shadowParent = scene
     if (movable) {
       const o = bucket.bake()
@@ -331,8 +334,8 @@ export function hotel(scene, game) {
     const pair = []
     for (const sign of [-1, 1]) {
       const kit = builder()
-      kit.box(0, 0, 0.62, gap * 0.5, 0.2, 1.24, 0x8c4025)
-      kit.box(0, 0, 0.66, 0.87, 0.219, 0.884, walnut)
+      kit.box(0, 0, 0.62, gap * 0.5, 0.2, 1.24, freight ? 0x477071 : 0x8c4025)
+      kit.box(0, 0, 0.66, 0.87, 0.219, 0.884, freight ? 0x24353e : walnut)
       kit.box(0, 0, 1.251, gap * 0.5, 0.218, 0.047, brass, 'gold')
       kit.box(-sign * 0.5, 0, 0.92, 0.064, 0.282, 0.53, brass, 'gold')
       const o = kit.bake()

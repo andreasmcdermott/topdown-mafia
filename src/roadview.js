@@ -1,0 +1,297 @@
+import * as T from 'three'
+import { bridge, rider, vehicle, barrier, tollBooth } from './bridge.js'
+import { duckCooldown, getaway } from './road.js'
+import { sound, motor } from './audio.js'
+import { ammoDisplay } from './ammo.js'
+
+const $ = (id) => document.getElementById(id)
+const hud = $('marks').getContext('2d')
+const golden = '#ffce78'
+const clamp = T.MathUtils.clamp
+
+function debris(scene) {
+  const parts = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 512)
+  parts.frustumCulled = false
+  scene.add(parts)
+  const transform = new T.Object3D(),
+    tint = new T.Color()
+  let bits = []
+  function burst(e) {
+    const blood = ['blood', 'playerHit'].includes(e.type)
+    const firing = ['Twins', 'Revolver'].includes(e.type)
+    if (e.type === 'Twins')
+      bits.push({
+        x: e.x,
+        y: e.y,
+        h: 1.53,
+        a: e.dir,
+        color: 0xffd278,
+        vx: Math.sin(e.dir) * 2,
+        vy: -Math.cos(e.dir) * 2,
+        up: 3.1,
+        width: 0.037,
+        life: 1.1,
+      })
+    if (!blood && !firing && !['smash', 'glass'].includes(e.type)) return
+    for (let j = 0; j < (firing ? 14 : 56); j++) {
+      const a = e.dir + (Math.random() - 0.5) * (blood ? 2 : firing ? 1 : 6)
+      const speed = 2 + Math.random() * 6
+      const color = blood
+        ? j % 2
+          ? 0xd40b14
+          : 0x820a16
+        : firing || j % 3
+          ? j % 2
+            ? 0xffb33e
+            : 0xfffac3
+          : 0x8ecfeb
+      bits.push({
+        x: e.x,
+        y: e.y,
+        h: e.type === 'smash' ? 0.82 : 1.58,
+        a,
+        color,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        up: Math.random() * 4 - 1,
+        width: blood ? 0.075 : 0.036,
+        life: firing ? 0.07 : 0.32 + Math.random() * 0.41,
+      })
+    }
+  }
+  function tick(dt, speed) {
+    bits = bits.filter((p) => (p.life -= dt) > 0).slice(-512)
+    parts.count = bits.length
+    bits.forEach((p, i) => {
+      p.x += dt * p.vx
+      p.vx -= dt * (p.vx + speed) * 2.4
+      p.y += dt * p.vy
+      p.up -= 18 * dt
+      p.h += dt * p.up
+      if (p.h < 0.05) {
+        p.h = 0.05
+        p.up *= -0.43
+        p.vx = -speed
+      }
+      transform.position.set(p.x, p.h, p.y)
+      transform.rotation.set(0, -p.a, p.up * 0.14)
+      transform.scale.set(p.width * 3, p.width, p.width)
+      transform.updateMatrix()
+      parts.setMatrixAt(i, transform.matrix)
+      parts.setColorAt(i, tint.setHex(p.color))
+    })
+    parts.instanceMatrix.needsUpdate = true
+    if (parts.instanceColor) parts.instanceColor.needsUpdate = true
+  }
+  return {
+    burst,
+    tick,
+    reset() {
+      bits = []
+    },
+  }
+}
+
+export function roadView(game) {
+  const driving = game.map === getaway
+  const scene = new T.Scene()
+  const cam = driving
+    ? new T.PerspectiveCamera(54, 1, 0.1, 100)
+    : new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 88)
+  const road = bridge(scene, game.map, driving)
+  const fx = debris(scene)
+  const lark = vehicle('Lark')
+  scene.add(lark.group)
+  const driver = rider(lark.group, driving ? 'Rook' : 'Bruno')
+  const passenger = driving ? null : rider(scene, 'Rook')
+  const rivals = game.enemies.map(() => {
+    const car = vehicle('Regent')
+    scene.add(car.group)
+    return { ...car, gunner: rider(car.group, 'Vince') }
+  })
+  const objects = (game.booths || game.obstacles).map((o) => {
+    const car = o.speed && vehicle('Regent')
+    const group = car ? car.group : driving ? barrier() : tollBooth()
+    scene.add(group)
+    return { group, car }
+  })
+  const updateAmmo = ammoDisplay($('ammo'))
+  const vec = new T.Vector3(),
+    ray = new T.Raycaster(),
+    plane = new T.Plane(new T.Vector3(0, 1, 0), -1.6)
+  let shake = 0,
+    duck = 0,
+    slow = false,
+    ending = 0
+  function reset(g) {
+    game = g
+    fx.reset()
+    shake = duck = ending = 0
+    slow = false
+  }
+  function resize() {
+    const r = Math.min(devicePixelRatio, 2)
+    $('marks').width = innerWidth * r
+    $('marks').height = innerHeight * r
+    hud.setTransform(r, 0, 0, r, 0, 0)
+    const aspect = innerWidth / innerHeight
+    if (driving) {
+      cam.aspect = aspect
+      cam.fov = clamp(54 / aspect, 54, 84)
+    } else {
+      cam.top = Math.max(5.6, 8 / aspect)
+      cam.bottom = -cam.top
+      cam.right = cam.top * aspect
+      cam.left = -cam.right
+    }
+    cam.updateProjectionMatrix()
+  }
+  function aim(x, y) {
+    if (driving) return {}
+    ray.setFromCamera({ x: (2 * x) / innerWidth - 1, y: 1 - (2 * y) / innerHeight }, cam)
+    ray.ray.intersectPlane(plane, vec)
+    return { yaw: Math.atan2(vec.z - game.player.y, vec.x - game.player.x), target: { x: vec.x, y: vec.z } }
+  }
+  function pixel({ x, y }, h = 1.6) {
+    vec.set(x, h, y).project(cam)
+    return [((vec.x + 1) * innerWidth) / 2, ((1 - vec.y) * innerHeight) / 2]
+  }
+  function line(a, b, color, width) {
+    hud.beginPath()
+    hud.moveTo(...a)
+    hud.lineTo(...b)
+    hud.strokeStyle = color
+    hud.lineWidth = width
+    hud.stroke()
+  }
+  function marks(pointer) {
+    const p = game.player
+    hud.clearRect(0, 0, innerWidth, innerHeight)
+    hud.save()
+    hud.shadowColor = '#080b14'
+    hud.shadowBlur = 5
+    const remaining = Math.max(0, Math.ceil(game.map.length - game.distance))
+    $('room').textContent = game.map.name
+    $('tally').textContent = remaining + ' m'
+    $('tally').setAttribute('aria-label', remaining + ' metres to go')
+    const take = $('take')
+    take.hidden = driving ? game.started : game.time > 3.6
+    take.querySelector('kbd').textContent = driving ? (pointer.pad ? 'RT' : 'W') : pointer.pad ? 'A' : 'Space'
+    take.querySelector('span').textContent = driving ? 'Accelerate' : 'Duck'
+    if (driving) {
+      $('gun').textContent = 'Lark  ·  ' + Math.round(game.speed * 2.237) + ' mph'
+      const left = Math.max(0, game.limit - game.time)
+      $('timer').textContent = left.toFixed(1) + ' s'
+      $('timer').classList.toggle('urgent', left < 7)
+    } else {
+      $('gun').textContent = 'Pearl & Onyx'
+      updateAmmo(p)
+      $('charge').value = game.slowRemaining / game.difficulty.bulletTime
+      $('recovery').value = 1 - p.dodgeCool / duckCooldown
+      $('dodge').classList.toggle('active', !!p.duck)
+      $('dodge').classList.toggle('recovering', !!p.dodgeCool)
+      $('release').hidden = !game.slowExhausted
+      $('release').textContent = pointer.pad ? 'Release LT' : 'Release Shift'
+      for (const e of game.enemies) {
+        if (!e.active || !e.alive || Math.abs(e.x) > 8) continue
+        const [x, y] = pixel(e)
+        const radius = clamp(innerHeight * 0.043, 15, 48)
+        const color = e.aim > 0.69 ? '#ff4d39' : golden
+        if (e.aim) {
+          hud.setLineDash([6, 5])
+          line([x, y], pixel(p), color, 1.5 + e.aim)
+          hud.setLineDash([])
+        }
+        hud.beginPath()
+        hud.arc(x, y, radius, 0, Math.PI * 2)
+        hud.strokeStyle = '#fff1bf88'
+        hud.lineWidth = 1.5
+        hud.stroke()
+        hud.beginPath()
+        hud.arc(x, y, radius, -Math.PI / 2, Math.PI * (2 * e.aim - 0.5))
+        hud.strokeStyle = color
+        hud.lineWidth = 4
+        hud.stroke()
+      }
+      for (const s of game.shots)
+        line(pixel(s), pixel({ x: s.x - s.vx * 0.029, y: s.y - s.vy * 0.029 }), '#ffdf88', 4)
+      const [x, y] = pointer.pad
+        ? pixel({ x: p.x + Math.cos(p.yaw) * 3.1, y: p.y + Math.sin(p.yaw) * 3.1 })
+        : [pointer.x, pointer.y]
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ])
+        line([x + dx * 5, y + dy * 5], [x + dx * 13, y + dy * 13], p.duck ? '#999' : '#fff8ed', 2)
+    }
+    hud.restore()
+  }
+  function update(dt, elapsed, pointer) {
+    const p = game.player
+    if (slow !== game.slow) {
+      slow = game.slow
+      sound(slow ? 'slow' : 'normal')
+      document.body.classList.toggle('slow', slow)
+    }
+    if (game.status === 'playing') motor(game.speed, slow)
+    for (const e of game.events) {
+      sound(e.type, slow, (driving ? e.y : e.x) / 9)
+      fx.burst(e)
+      if (e.type === 'glass' || e.type === 'smash' || e.type === 'playerHit') shake = driving ? 0.28 : 0.095
+    }
+    game.events.length = 0
+    if (game.status !== 'playing') ending += dt
+    fx.tick(dt, game.speed)
+    road(game.distance)
+    const jiggle = shake * (Math.random() - 0.5)
+    shake *= Math.exp(-dt * 9)
+    if (driving) {
+      cam.position.set(-11, 15 + jiggle, p.y * 0.49 + jiggle)
+      cam.lookAt(9, 0, p.y * 0.31)
+      lark.group.position.z = p.y
+      lark.group.rotation.y = -p.yaw
+      lark.group.rotation.x = -game.lateral * 0.007
+    } else {
+      cam.position.set(0, 27 + jiggle, 15)
+      cam.lookAt(0, 0.85, jiggle)
+      duck = T.MathUtils.damp(duck, p.duck || !p.alive ? 1 : 0, 31, dt)
+      passenger(p, 0.42 - duck * 0.52, dt, duck * 0.53)
+      game.enemies.forEach((e, i) => {
+        const car = rivals[i]
+        car.group.visible = e.active
+        if (!e.active) return
+        car.group.position.set(e.x + 0.15, 0, e.lane * 3.56)
+        car.roll(dt * (game.speed + e.vx))
+        const fall = e.alive ? 0 : Math.min(1, (game.time + ending - e.down) * 3.5)
+        car.gunner(
+          {
+            ...e,
+            x: -0.15 - 0.3 * Math.cos(e.yaw),
+            y: -e.lane * 1.08 - 0.3 * Math.sin(e.yaw),
+            gun: e.alive ? e.gun : null,
+          },
+          0.64 - fall * 0.67,
+          dt,
+          0.29 + fall * 0.82,
+        )
+      })
+    }
+    cam.updateMatrixWorld()
+    lark.roll(dt * game.speed)
+    driver({ x: -0.32, y: -0.34, yaw: 0, speed: 0, gun: null, flash: 0 }, 0.28, dt)
+    const hazards = game.booths || game.obstacles
+    hazards.forEach((o, i) => {
+      const { group, car } = objects[i]
+      const age = o.hit ? game.time - o.hitTime : 0
+      group.visible = o.x > -12 && o.x < 72 && age < 0.85
+      if (!group.visible) return
+      group.position.set(o.x, 0, o.y + (o.push || 0) * age * 7)
+      group.rotation.set(0, -(o.yaw || 0) + age * 2, car ? 0 : -age * 3)
+      if (car) car.roll(dt * o.speed)
+    })
+    marks(pointer)
+  }
+  return { scene, cam, reset, resize, aim, update }
+}

@@ -1,13 +1,8 @@
 import {
   lowFurniture,
   combatHeight,
-  bounds,
-  walls,
-  furniture,
-  roomAt,
-  portals,
+  marlowe,
   gap,
-  guards,
   rect,
 } from './level.js'
 
@@ -75,7 +70,7 @@ export function hitBox(a, b, r, pad = 0) {
   }
   return lo
 }
-function hitCircle(a, b, c) {
+export function hitCircle(a, b, c) {
   const dx = b.x - a.x,
     dy = b.y - a.y,
     m = a.x - c.x,
@@ -217,11 +212,55 @@ function move(a, dx, dy, blocks) {
   }
   return Math.hypot(x - a.x, y - a.y)
 }
-export class Game {
-  constructor(seed = 1929, difficulty = 'Hard') {
+export class Run {
+  constructor(difficulty) {
+    this.events = []
+    this.shots = []
+    this.time = 0
+    this.fired = 0
+    this.hits = 0
+    this.status = 'playing'
+    this.slow = false
+    this.difficulty = difficulties[difficulty]
+    this.slowRemaining = this.difficulty.bulletTime
+    this.slowExhausted = false
+  }
+  setDifficulty(name) {
+    // A paused change preserves charge percentage and a guard's existing aim progress.
+    const fraction = this.slowRemaining / this.difficulty.bulletTime
+    this.difficulty = difficulties[name]
+    this.slowRemaining = fraction * this.difficulty.bulletTime
+  }
+  clock(input, dt) {
+    // Charge runs on unscaled play time. Once empty, require a release before
+    // spending the next sliver of charge, even if the trigger stays held.
+    if (!input.slow) this.slowExhausted = false
+    if (input.slow && !this.slowExhausted) {
+      const spent = Math.min(dt, this.slowRemaining)
+      this.slowRemaining -= spent
+      if (this.slowRemaining < 1e-9) {
+        this.slowRemaining = 0
+        this.slowExhausted = true
+      }
+      dt -= spent * (1 - SLOW_RATE)
+    } else {
+      this.slowRemaining += (dt * this.difficulty.bulletTime) / RECHARGE_SECONDS
+      if (this.slowRemaining > this.difficulty.bulletTime - 1e-9) this.slowRemaining = this.difficulty.bulletTime
+    }
+    this.slow = !!input.slow && !this.slowExhausted
+    this.time += dt
+    return dt
+  }
+}
+
+export class Game extends Run {
+  constructor(seed = 1929, difficulty = 'Hard', map = marlowe) {
+    super(difficulty)
+    this.map = map
+    const { guards, walls, furniture, portals, spawn } = map
     this.seed = seed
     this.player = {
-      ...actor(0, 'Rook', 6.55, 17.26, 'Twins'),
+      ...actor(0, 'Rook', ...spawn, 'Twins'),
       dodge: 0,
       vault: null,
       dodgeCool: 0,
@@ -254,28 +293,12 @@ export class Game {
     this.actors = [this.player, ...this.enemies]
     this.solid = [...walls(), ...furniture()]
     this.doors = portals.map(([x, y, axis]) => ({ x, y, v: axis === 'v', open: 0, hold: 0 }))
-    this.events = []
-    this.shots = []
     this.throws = []
     this.drops = []
-    this.time = 0
-    this.fired = 0
-    this.hits = 0
-    this.status = 'playing'
-    this.slow = false
-    this.difficulty = difficulties[difficulty]
-    this.slowRemaining = this.difficulty.bulletTime
-    this.slowExhausted = false
     this.near = null
     this.seq = 0
     this.rebuild()
     this.updateDoors(0)
-  }
-  setDifficulty(name) {
-    // A paused change preserves charge percentage and a guard's existing aim progress.
-    const fraction = this.slowRemaining / this.difficulty.bulletTime
-    this.difficulty = difficulties[name]
-    this.slowRemaining = fraction * this.difficulty.bulletTime
   }
   random() {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0
@@ -315,6 +338,7 @@ export class Game {
     return true
   }
   rebuild() {
+    const { roomAt, bounds } = this.map
     // Visibility graph around expanded furniture corners. Doorways are passable
     // for planning, but solid for movement and vision until the panels slide.
     const nodes = []
@@ -395,6 +419,7 @@ export class Game {
     e.burst = 0
   }
   sound(pos, source) {
+    const { roomAt } = this.map
     const room = roomAt(pos)
     for (const e of this.enemies) {
       if (!e.alive || e.stun > 0 || e === source || e.seen || roomAt(e) !== room) continue
@@ -803,24 +828,8 @@ export class Game {
   }
   tick(input, dt = STEP) {
     if (this.status !== 'playing') return
-    // Charge runs on unscaled play time. Once empty, require a release before
-    // spending the next sliver of charge, even if the trigger stays held.
-    if (!input.slow) this.slowExhausted = false
-    if (input.slow && !this.slowExhausted) {
-      const spent = Math.min(dt, this.slowRemaining)
-      this.slowRemaining -= spent
-      if (this.slowRemaining < 1e-9) {
-        this.slowRemaining = 0
-        this.slowExhausted = true
-      }
-      dt -= spent * (1 - SLOW_RATE)
-    } else {
-      this.slowRemaining += (dt * this.difficulty.bulletTime) / RECHARGE_SECONDS
-      if (this.slowRemaining > this.difficulty.bulletTime - 1e-9) this.slowRemaining = this.difficulty.bulletTime
-    }
-    this.slow = !!input.slow && !this.slowExhausted
+    dt = this.clock(input, dt)
     const p = this.player
-    this.time += dt
     // Rook can break open the empty Duet but carries no replacement shells.
     const open = weapons.Duet.interval - OPEN_DELAY
     if (p.gun === 'Duet' && !p.ammo && p.cool > open && p.cool - dt <= open)

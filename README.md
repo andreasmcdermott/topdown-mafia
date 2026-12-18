@@ -4,7 +4,18 @@ A first set of original game miniatures set in the fictional American port of Po
 
 [Gallery](previews/Gallery.png) · [Cast](previews/The%20Crew.jpg) · [Bruno close-up](previews/Bruno.png) · [Overhead](previews/Game%20Camera.jpg) · [Vehicles and props](previews/Motor%20Pool.jpg) · [11-second motion reel](previews/Motion.mp4)
 
-## Play The Marlowe
+## Play Gilt & Lead
+
+[Play in your browser](https://gilt-and-lead.amcdrmtt.workers.dev/) or use the offline build below. **Start game** opens The Marlowe by default. **Choose level** lets you jump straight into any encounter from the title, pause or results screen. [See the four levels and controls](LEVELS.md).
+
+| Level | Objective | Controls |
+| --- | --- | --- |
+| The Marlowe | Clear 24 guards from the hotel | On foot |
+| River Run | Survive a bridge ambush as a passenger | Aim, fire and use bullet time as on foot. Tap Space or A / Cross to duck. |
+| Freight Terminal | Clear 17 guards from Pier 7 | On foot |
+| The Getaway | Beat the clock on the drive back | Steer with A/D or left stick, accelerate with W or RT, brake with S or LT. |
+
+### The Marlowe
 
 The first playable level uses Three.js, Rapier 3D, WebGL 2, Web Audio and the browser Gamepad API. Play as Rook and clear 24 guards across 13 connected rooms. A single hit ends a life. Get more ammunition by picking up dropped weapons or stealing from stunned guards. The minimap shows Rook in gold, guards in red and doorways as gaps.
 
@@ -40,7 +51,7 @@ Press a pad button while the game tab is active so the browser exposes the contr
 - Bullet time slows the simulation to 27% while aiming stays responsive. The stopwatch meter holds two to four real seconds depending on difficulty and refills from empty in six seconds at normal speed. You can spend a partial charge. If it runs out, release Shift or LT / L2 before activating it again. Pausing freezes the meter. A red line signals an imminent enemy shot.
 - Rook starts with 16 rounds in Pearl & Onyx, eight per pistol. The top row tracks Pearl in the right hand and the bottom row tracks Onyx in the left. The Duet shows two red shells, the revolver shows its six chambers, and the Orchestra shows 40 rounds in groups of five. Only guards can reload. Replacing a weapon gives exactly the rounds left in the weapon you take. Unused rounds in the old weapon are discarded. Empty drops do not replenish ammo. If there are no loaded drops, throw your empty weapon to stun a guard and steal theirs.
 - Nell fires two shots before a 1.75-second reload. Bruno keeps firing in a sweeping pattern while Rook stays in sight. He reloads for 2.45 seconds after 40 rounds. A blue ring fills while a guard reloads. Stuns pause the timer. Taking a weapon before the reload finishes leaves it empty.
-- The level is a single encounter with immediate retries. There is no save system or controller remapping. The vehicles are scenery. The title screen features the Regent. [See the River Run chase concept and level notes](LEVELS.md).
+- Each level allows immediate retries. There is no save system or controller remapping.
 
 ### Close quarters
 

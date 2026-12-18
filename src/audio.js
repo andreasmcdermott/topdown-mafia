@@ -278,3 +278,27 @@ export function sound(type, slow = false, pan = 0, vol = 1, event) {
   } else if (type === 'step') layer(322, 81, 0.113, 0.249, 'noise')
   else layer(488, 201, 0.126, 0.117, 'triangle')
 }
+
+// Two slightly detuned banks through a low-pass filter, shared across retries.
+let engine
+export function motor(speed, slow=false) {
+  if (!ctx || (!engine && speed == null)) return
+  if (!engine) {
+    const tone = ctx.createBiquadFilter(), gain = ctx.createGain()
+    gain.gain.value = 0
+    tone.connect(gain).connect(effects)
+    const banks = [0,1].map(() => {
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.connect(tone)
+      osc.start()
+      return osc
+    })
+    engine = { banks, tone, gain }
+  }
+  const t = ctx.currentTime
+  const rpm = (33 + (speed || 0)*2.7) * (slow ? .6 : 1)
+  engine.banks.forEach((b,i)=>b.frequency.setTargetAtTime(rpm*(1+i*.032), t, .08))
+  engine.tone.frequency.setTargetAtTime(rpm*3.1,t,.08)
+  engine.gain.gain.setTargetAtTime(speed == null ? 0 : .074,t,.06)
+}

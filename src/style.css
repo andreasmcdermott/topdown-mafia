@@ -711,3 +711,51 @@ td:not(:first-child) {
   text-transform: none;
   letter-spacing: 0.025em;
 }
+.menu .select-level {
+  color: var(--gold);
+  margin-top: 0;
+}
+.menu .primary {
+  letter-spacing: .11em;
+}
+#levels {
+  display: grid;
+  gap: .65em;
+  margin: 1.3em auto 1.6em;
+  max-width: 470px;
+}
+#levels button {
+  justify-content: start;
+  gap: 1em;
+  padding: .72em 1em;
+  font-size: clamp(16px, 2.5vh, 23px);
+  letter-spacing: .08em;
+  text-align: left;
+  background: #0b101ce6;
+  border: 1px solid #efbf7445;
+}
+#levels button:is(:hover,.focus,:focus-visible) {
+  border-color: var(--gold);
+  background: linear-gradient(100deg,#583b23,#1e1b20);
+}
+#levels b {
+  font: 800 1.4em var(--head);
+  color: var(--gold);
+}
+#levels small {
+  display: block;
+  margin-top: .18em;
+  font-size: .78em;
+  color: #e3d2b9;
+  text-transform: none;
+  letter-spacing: .02em;
+}
+#levels .arrow {
+  margin-left: auto;
+  color: var(--gold);
+}
+#timer {
+  font-size: 2.2em;
+  font-variant-numeric: tabular-nums;
+}
+#timer.urgent { color: #ff785f; }

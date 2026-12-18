@@ -107,6 +107,7 @@
             /></svg
           >How to play
         </button>
+        <button class="secondary select-level" data-action="levels">Choose level</button>
         <button class="secondary difficulty" data-action="difficulty">Difficulty <span></span></button>
       </div>
     </section>
@@ -138,6 +139,7 @@
       </div>
       <div id="rounds">
         <div class="eyebrow" id="gun"></div>
+        <div id="timer" hidden></div>
         <div id="ammo" role="img"></div>
       </div>
       <div id="abilities">
@@ -160,6 +162,12 @@
       <div class="modal">
         <div id="chapter" class="city"><i></i><span>The Marlowe</span><i></i></div>
         <h2 id="headline"></h2>
+        <div id="levels" hidden>
+          <button data-action="marlowe"><b>01</b><span>The Marlowe<small>On foot · Clear the hotel</small></span><i class="arrow"></i></button>
+          <button data-action="river"><b>02</b><span>River Run<small>Ride shotgun · Survive the crossing</small></span><i class="arrow"></i></button>
+          <button data-action="freight"><b>03</b><span>Freight Terminal<small>On foot · Clear Pier 7</small></span><i class="arrow"></i></button>
+          <button data-action="getaway"><b>04</b><span>The Getaway<small>Drive · Beat the roadblocks</small></span><i class="arrow"></i></button>
+        </div>
         <dl id="results" hidden>
           <div><dt>Guards down</dt><dd id="score"></dd></div>
           <div><dt>Time</dt><dd id="elapsed"></dd></div>
@@ -167,7 +175,7 @@
           <div><dt>Accuracy</dt><dd id="accuracy"></dd></div>
         </dl>
         <div id="manual" hidden>
-          <p>Clear the Marlowe. One hit kills. Take a fallen guard’s weapon when you run dry, or throw yours to stun a guard and steal theirs.</p>
+          <p><span id="mission">Clear the Marlowe.</span> One hit kills. Take a fallen guard’s weapon when you run dry, or throw yours to stun a guard and steal theirs.</p>
           <table>
             <thead>
               <tr>
@@ -176,7 +184,8 @@
                 <th>Gamepad</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="road-controls" hidden></tbody>
+            <tbody id="foot-controls">
               <tr>
                 <td>Move</td>
                 <td>W A S D</td>

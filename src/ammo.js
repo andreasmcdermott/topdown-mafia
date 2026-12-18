@@ -20,7 +20,7 @@ export function ammoDisplay(el) {
   return function update({ gun, ammo, side }) {
     const capacity = weapons[gun]?.capacity
     el.hidden = !capacity
-    if (gun !== weapon) {
+    if (gun !== weapon || (capacity && !rows?.[0].isConnected) || (!capacity && el.childElementCount)) {
       weapon = gun
       el.dataset.gun = gun ?? ''
       el.replaceChildren()

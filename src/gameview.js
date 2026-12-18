@@ -8,7 +8,7 @@ import { casings } from './casings.js'
 import { ammoDisplay } from './ammo.js'
 import { sound } from './audio.js'
 import { dist, padAimDistance, usable, weapons, STUN_SECONDS, THROW_SECONDS, DODGE_COOLDOWN } from './sim.js'
-import { bounds, roomAt, rooms, walls, combatHeight } from './level.js'
+import { combatHeight } from './level.js'
 
 const $ = (s) => document.getElementById(s)
 const labels = $('marks').getContext('2d')
@@ -29,11 +29,12 @@ const lines = ['There he is!', 'Get him!', 'Light him up!', 'I see him!']
 export function makeView(game, settings) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-10, 10, 7, -7, 0.1, 88)
+  const { bounds, roomAt, rooms, walls } = game.map
   const partitions = walls()
   let ragdolls, looseView
   let mapOpacity = 1
   const level = hotel(scene, game),
-    fx = effects(scene, level.surfaces),
+    fx = effects(scene, level.surfaces, bounds),
     brass = casings(scene)
   let callout, quiet = 0, line = 0
   const spoke = new Set()

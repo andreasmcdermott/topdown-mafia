@@ -15,14 +15,18 @@ export const rooms = [
   { name: 'Card Room', x: 44, y: 3, w: 10, h: 9 },
   { name: 'The Vault', x: 44, y: 12, w: 10, h: 8 },
 ]
-export const bounds = {
+const mapBounds = (rooms) => ({
   left: Math.min(...rooms.map((r) => r.x)),
   top: Math.min(...rooms.map((r) => r.y)),
   right: Math.max(...rooms.map((r) => r.x + r.w)),
   bottom: Math.max(...rooms.map((r) => r.y + r.h)),
-}
-export const roomAt = ({ x, y }) =>
-  rooms.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+})
+export const bounds = mapBounds(rooms)
+const locator =
+  (rooms) =>
+  ({ x, y }) =>
+    rooms.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+export const roomAt = locator(rooms)
 export const portals = [
   [12, 5, 'v'],
   [24, 4, 'v'],
@@ -45,13 +49,14 @@ export const portals = [
   [49, 12, 'h'],
 ]
 // All footprints block walking. Only cover reaching the combat plane stops a ray.
-export const lowFurniture = { desk: 1.18, bar: 1.18, sofa: 0.61, rugTable: 0.99, pool: 0.99 }
+export const lowFurniture = { pallet: 0.86, desk: 1.18, bar: 1.18, sofa: 0.61, rugTable: 0.99, pool: 0.99 }
 export const sceneryHeights = {
   wall: 3.2,
   door: 3.2,
   column: 1.94,
   shelf: 1.63,
   ...lowFurniture,
+  locker: 1.76,
   crate: 1.58,
   planter: 0.76,
   piano: 1.44,
@@ -69,6 +74,9 @@ export const rect = (x, y, w, h, kind = 'wall', hp = Infinity) => ({
 })
 export const gap = 2.4
 export function walls() {
+  return partitions(rooms, portals, bounds)
+}
+function partitions(rooms, portals, bounds) {
   const all = []
   // Each room owns its north and west walls. Cut every opening along the span.
   function span(axis, fixed, start, end) {
@@ -324,3 +332,22 @@ export const guards = [
     ],
   ],
 ]
+
+export const marlowe = {
+  id: 'marlowe',
+  name: 'The Marlowe',
+  spawn: [6.55, 17.26],
+  rooms,
+  bounds,
+  roomAt,
+  walls,
+  portals,
+  furniture,
+  guards,
+}
+
+export function floorPlan(plan) {
+  const { rooms, portals } = plan
+  const bounds = mapBounds(rooms)
+  return { ...plan, bounds, roomAt: locator(rooms), walls: () => partitions(rooms, portals, bounds) }
+}

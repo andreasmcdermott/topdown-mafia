@@ -1,6 +1,6 @@
 import R from '@dimforge/rapier3d-compat'
 import { Vector3, Quaternion } from 'three'
-import { bounds, gap, sceneryHeights } from './level.js'
+import { gap, sceneryHeights } from './level.js'
 import { LooseProps } from './loose.js'
 import { STEP } from './sim.js'
 
@@ -17,7 +17,7 @@ function scenery(world, game) {
         .setTranslation(x, height / 2, y)
         .setFriction(0.8),
     )
-  const { left, right, top, bottom } = bounds
+  const { left, right, top, bottom } = game.map.bounds
   world.createCollider(
     R.ColliderDesc.cuboid((right - left) / 2 + 2, 0.2, (bottom - top) / 2 + 2)
       .setTranslation((left + right) / 2, -0.2, (top + bottom) / 2)

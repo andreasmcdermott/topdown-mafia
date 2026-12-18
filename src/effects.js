@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { advanceParticle, ceramic, floor, liquid, metal } from './particles.js'
-import { bounds, combatHeight } from './level.js'
+import { combatHeight, marlowe } from './level.js'
 import { hitBox, shotHeight } from './sim.js'
 const rnd = (a, b) => a + (b - a) * Math.random()
 const brass = [0xffefd4, 0xffbf53, 0xd7731c, 0xffed9d]
@@ -39,7 +39,7 @@ function chipGeometry() {
   }
   return geo
 }
-export function effects(scene, surfaces) {
+export function effects(scene, surfaces, bounds = marlowe.bounds) {
   function batch(geo, max, material = new T.MeshBasicMaterial()) {
     const buf = new T.InstancedMesh(geo, material, max)
     buf.frustumCulled = false

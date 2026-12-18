@@ -1,34 +1,48 @@
-# After the Marlowe
+# Port Mercy playtest
 
-The Marlowe is playable. The following levels are design proposals.
+Select **Choose level** on the title, pause or results screen. Selecting a chapter starts it immediately. Retry resets the current chapter. Returning to the title keeps it selected until the page reloads. The four encounters are independent.
 
-## 2 · River Run
+## 01 · The Marlowe
 
-![Staged chase concept with the Lark roadster and Regent sedan](previews/RiverRunConcept.jpg)
+Clear 24 guards in 13 rooms. Start with Pearl & Onyx in the lobby. Go north to the lounge or east into the billiard hall. Try the two routes on the same difficulty to compare the pressure on ammunition and bullet time.
 
-Rook rides shotgun in the red Lark. A green Regent pulls alongside on the bridge out of Port Mercy. Survive the crossing and get to the freight terminal. Aim and fire as in the hotel. Tap dodge to duck below the door line for a moment. You cannot fire while ducking. Use bullet time to line up a shot as the other car overtakes.
+## 02 · River Run
 
-| Segment | What changes | What the player learns |
+![Two gunmen flank the Lark on the bridge](previews/RiverRun.jpg)
+
+[Original staged concept](previews/RiverRunConcept.jpg)
+
+Ride shotgun in the red Lark for a 264-metre crossing. The driver keeps pace. Six green Regents close in from either side. The ring around the gunman fills as he aims. Duck as it turns red, or shoot him first. The concrete booths at the toll plaza block shots from both sides.
+
+- Aim with the mouse or right stick. Fire with left click or RT / R2. The two pistols share 16 shots for the whole bridge.
+- Tap Space or A / Cross to duck for half a second. The double chevron shows recovery. You cannot fire until you come back up.
+- Hold Shift or LT / L2 for bullet time. The crossing lasts 24 seconds at normal speed.
+- Survive to win. The results count gunmen down, elapsed time and accuracy. Try a run without firing.
+
+## 03 · Freight Terminal
+
+![A firefight on the loading floor](previews/FreightTerminal.jpg)
+
+Clear 17 guards across seven rooms at Pier 7. From Receiving, head northeast onto the loading floor for long sight lines, or southeast through the lockers for close quarters. The door from the time office to the loading floor lets you flank the crew. Both routes reach the scales, with exits to dispatch and the bonded stores.
+
+The strapped parcels are low enough to shoot and vault over. Tall wooden crates break under fire. Metal lockers block shots. The hotel controls, weapon drops, visibility and room-local hearing rules apply here.
+
+## 04 · The Getaway
+
+![The first roadblock ahead of the Lark](previews/Getaway.jpg)
+
+Drive the Lark back across the bridge and cover 540 metres before time runs out. The clock starts on acceleration. There are 11 roadblocks and five moving cars. Cars merge ahead of each barricade. A collision cuts speed and briefly interrupts acceleration. Check time and crashes at the end of the run.
+
+| Action | Keyboard | Standard controller |
 | --- | --- | --- |
-| Hotel exit | A single revolver gunman leans out of the Regent. Its driver keeps pace. | Watch the warning line and duck. |
-| Bridge | The sedan accelerates past the Lark. A second car approaches from behind. | Lead a moving target or duck until a better shot opens up. |
-| Toll gates | The lanes split around concrete booths. Cars briefly lose sight of each other. | Use the breaks in fire to recharge bullet time before the final sprint. |
+| Accelerate | W | RT / R2 |
+| Steer | A / D | Left stick |
+| Brake | S | LT / L2 |
 
-Start with 16 pistol rounds and a short crossing. A player who runs dry should still be able to survive by ducking. Keep the one-hit rule for exposed people. Let hits to the car throw sparks and break glass. Score time, accuracy and surviving gunmen separately so a clean escape can succeed without a perfect kill count.
+Easy gives you 35 seconds, Medium 33 and Hard 31. Try to clear the bridge without a crash.
 
-**First playtest.** Try one car, one shooter and a straight road lasting 20 seconds. Can players see the gunman over the roof, predict a shot and dodge it at normal speed? Try both mouse and controller before adding traffic.
+## Layout and encounter data
 
-## 3 · Freight terminal
-
-Return to foot combat. Give the player two routes from the car to the harbor office. The loading floor has long sight lines and low crates to vault. A parallel locker corridor has tight corners and bat patrols. Both paths meet at the dispatch window. Use this space to try a wider sawed-off shotgun once the standard Duet feels right.
-
-## Later driving test
-
-Put Rook behind the wheel on a second pass across the bridge. Steer with A/D or the left stick, accelerate with W or RT and brake with S or LT. Make the first objective escaping a roadblock. Test steering, visibility and collision recovery before asking the player to shoot while driving.
-
-## Engine changes to plan
-
-- Move the hotel’s room list, guard routes, scenery, spawn points and completion rule into a level definition. Keep a shared run summary and restart the current level on retry.
-- Give the chase its own road and camera controller. Keep the Lark near the center of the screen, move traffic relative to it and maintain a stable aiming plane. A fired bullet should inherit the shooter's velocity at release.
-- Load the Lark alongside the Regent for the chase. Both GLBs have separate wheels with hub pivots. Add seated poses, window positions, ducking, and separate hit shapes for the occupants and bodywork.
-- Reuse the gunfire, bullet-time meter, input mappings, particle effects and results screen. Reset projectiles, effects, physics and pickup state between levels.
+- `src/level.js` contains The Marlowe and the shared floor plan helpers. `src/freight.js` defines the terminal rooms, portals, furniture, spawn and patrols. Each run gets fresh breakable objects.
+- `src/road.js` defines the bridge lengths, gunmen, booths, traffic and roadblock positions. The bridge scrolls past the Lark. Forward travel is along X and lateral motion is along Y. The two modes use different cameras and share the vehicle and bridge meshes in `src/bridge.js`.
+- `tests/levels.test.js` plays all three new encounters to completion with simulated controls. `tests/levels.spec.js` covers the selector, input, help, retries and switching between modes in Chrome.

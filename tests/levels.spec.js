@@ -1,0 +1,98 @@
+import { test, expect } from '@playwright/test'
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+
+test('offline level picker, mode-specific help, retry and switching back to the hotel', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(pathToFileURL(resolve('dist/index.html')).href)
+  const choose = () => page.getByRole('button', { name: 'Choose level' }).click()
+  const pause = () => page.keyboard.press('Escape')
+  await choose()
+  await expect(page.locator('#levels button')).toHaveCount(4)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#room')).toHaveText('River Run')
+  await page.keyboard.down('Shift')
+  await page.mouse.click(500, 300)
+  await expect(page.locator('#ammo span')).toHaveText('15')
+  await page.keyboard.press('Space')
+  await expect(page.locator('#dodge')).toHaveClass(/active/)
+  await page.keyboard.press('h')
+  await expect(page.locator('#manual')).toContainText('Duck')
+  await page.keyboard.up('Shift')
+  await page.keyboard.press('h')
+  await page.keyboard.press('Backspace')
+  await expect(page.locator('#ammo span')).toHaveText('16')
+  await expect(page.getByText('Shot down')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('#score')).toHaveText('0 / 6')
+  await choose()
+  await page.locator('#levels [data-action=freight]').click()
+  await expect(page.locator('#room')).toHaveText('Receiving')
+  await expect(page.locator('#tally')).toHaveText('0 / 17')
+  await page.mouse.click(800, 550)
+  await expect(page.locator('#ammo span')).toHaveText('15')
+  await pause()
+  await choose()
+  await page.locator('#levels [data-action=getaway]').click()
+  await expect(page.locator('#timer')).toHaveText('31.0 s')
+  await expect(page.locator('#ammo')).toBeHidden()
+  await page.keyboard.down('w')
+  await expect(page.locator('#timer')).not.toHaveText('31.0 s')
+  await page.keyboard.up('w')
+  await pause()
+  await expect(page.locator('#results')).toContainText('Crashes')
+  await choose()
+  await page.locator('#levels [data-action=marlowe]').click()
+  await expect(page.locator('#room')).toHaveText('Lobby')
+  await expect(page.locator('#ammo span')).toHaveText('16')
+  await expect(page.locator('#timer')).toBeHidden()
+  await expect(page.locator('#abilities')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('gamepad navigates all four levels, ducks, fires and drives', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => {
+    window.pad = {
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })),
+    }
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [window.pad] })
+  })
+  await page.goto('/')
+  await expect(page.getByText('Start game')).toBeVisible({ timeout: 15000 })
+  const set = async (...buttons) =>
+    page.evaluate(async (buttons) => {
+      window.pad.buttons.forEach((b, i) => {
+        b.pressed = buttons.includes(i)
+        b.value = Number(b.pressed)
+      })
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+    }, buttons)
+  const tap = async (i) => {
+    await set(i)
+    await set()
+  }
+  await tap(13)
+  await tap(13)
+  await tap(0)
+  await tap(13)
+  await tap(0)
+  await expect(page.locator('#room')).toHaveText('River Run')
+  await set(6, 7)
+  await expect(page.locator('#ammo span')).not.toHaveText('16')
+  await set(6, 0)
+  await expect(page.locator('#dodge')).toHaveClass(/active/)
+  await tap(9)
+  await page.locator('#options [data-action=levels]').click()
+  await page.locator('#levels [data-action=getaway]').click()
+  await set(7)
+  await expect(page.locator('#gun')).not.toHaveText('Lark · 0 mph')
+  await set(6)
+  await expect(page.locator('#gun')).toHaveText('Lark · 0 mph')
+  await tap(3)
+  await expect(page.locator('#timer')).toHaveText('31.0 s')
+  expect(errors).toEqual([])
+})
