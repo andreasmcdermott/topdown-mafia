@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { bridge, rider, vehicle, barrier, tollBooth } from './bridge.js'
-import { duckCooldown, getaway, reloadSeconds } from './road.js'
+import { duckCooldown, getaway, reloadSeconds, roadCenter } from './road.js'
 import { sound, motor } from './audio.js'
 import { ammoDisplay } from './ammo.js'
 
@@ -22,6 +22,26 @@ function debris(scene) {
     tint = new T.Color()
   let bits = []
   function burst(e) {
+    if (e.type === 'splash') {
+      for (let i = 0; i < 146; i++) {
+        const a = Math.random() * Math.PI * 2
+        const r = 1 + Math.random() * 4
+        bits.push({
+          x: e.x + Math.cos(a),
+          y: e.y + Math.sin(a),
+          h: -1.27,
+          a,
+          color: i % 2 ? 0xbbe6ff : 0x6994b5,
+          vx: Math.cos(a) * r - e.speed,
+          vy: Math.sin(a) * r,
+          up: 2 + Math.random() * 6.5,
+          width: 0.05 + Math.random() * 0.083,
+          life: 0.91,
+          spray: true,
+        })
+      }
+      return
+    }
     const blood = ['blood', 'playerHit'].includes(e.type)
     const firing = ['Twins', 'Revolver'].includes(e.type)
     if (e.type === 'Twins')
@@ -106,7 +126,7 @@ function debris(scene) {
       p.y += dt * p.vy
       if (!p.smoke) p.up -= 18 * dt
       p.h += dt * p.up
-      if (p.h < 0.05) {
+      if (!p.spray && p.h < 0.05) {
         p.h = 0.05
         p.up *= -0.43
         p.vx = -speed
@@ -114,6 +134,7 @@ function debris(scene) {
       transform.position.set(p.x, p.h, p.y)
       transform.rotation.set(p.shard || p.chunk ? p.life * 13 : 0, -p.a, p.up * 0.14)
       transform.scale.set(p.width * (p.shard ? 1.6 : 3), p.shard ? 0.014 : p.width, p.width)
+      if (p.spray) transform.scale.set(p.width, 0.24, p.width)
       if (p.smoke) {
         const size = Math.sin((p.life * Math.PI) / 0.46) * 0.245
         transform.scale.setScalar(size)
@@ -157,7 +178,7 @@ export function roadView(game) {
     return { ...car, gunner: rider(car.group, 'Vince') }
   })
   const objects = (game.booths || game.obstacles).map((o) => {
-    const car = o.speed && vehicle('Regent')
+    const car = o.car && vehicle('Regent', true, o.rival)
     const group = car ? car.group : driving ? barrier() : tollBooth()
     scene.add(group)
     return { group, car }
@@ -211,6 +232,34 @@ export function roadView(game) {
     hud.lineWidth = width
     hud.stroke()
   }
+  function bend(x) {
+    return roadCenter(game.map, game.distance + x) - roadCenter(game.map, game.distance)
+  }
+  function targets() {
+    for (const car of game.rivals) {
+      if (!car.active || car.hit || car.repelled || car.x < -4) continue
+      const [x, y] = pixel({ x: car.x, y: car.y + bend(car.x) }, 2.24)
+      const near = Math.abs(car.x) < 3.8 && game.speed > 7
+      const color = near ? golden : '#ff7251'
+      const s = clamp(innerHeight / 46, 10, 22)
+      hud.fillStyle = color
+      hud.beginPath()
+      hud.moveTo(x - s, y - s * 1.65)
+      hud.lineTo(x, y - s * 1.23)
+      hud.lineTo(x + s, y - s * 1.65)
+      hud.lineTo(x, y - s * 0.58)
+      hud.closePath()
+      hud.fill()
+      if (near) {
+        hud.font = '600 ' + Math.round(s * 1.04) + 'px "Barlow Condensed"'
+        hud.textAlign = 'center'
+        hud.fillStyle = '#0a0c17e0'
+        hud.fillRect(x - 1.6 * s, y - 3.3 * s, 3.2 * s, 1.49 * s)
+        hud.fillStyle = color
+        hud.fillText('RAM', x, y - 2.21 * s)
+      }
+    }
+  }
   function marks(pointer) {
     const p = game.player
     hud.clearRect(0, 0, innerWidth, innerHeight)
@@ -226,6 +275,10 @@ export function roadView(game) {
     take.querySelector('kbd').textContent = driving ? (pointer.pad ? 'RT' : 'W') : pointer.pad ? 'A' : 'Space'
     take.querySelector('span').textContent = driving ? 'Accelerate' : 'Duck'
     if (driving) {
+      targets()
+      const goal = $('ram-goal')
+      goal.textContent = 'Rivals out  ' + game.rivalScore
+      goal.classList.toggle('met', game.takedowns >= game.required)
       $('gun').textContent = 'Lark  ·  ' + Math.round(game.speed * 2.237) + ' mph'
       const left = Math.max(0, game.limit - game.time)
       $('timer').textContent = left.toFixed(1) + ' s'
@@ -292,13 +345,17 @@ export function roadView(game) {
     if (game.status === 'playing') motor(game.speed, slow)
     for (const e of game.events) {
       sound(e.type, slow, (driving ? e.y : e.x) / 9)
-      fx.burst(e)
+      fx.burst(driving ? { ...e, y: e.y + bend(e.x), speed: game.speed } : e)
       if (e.type === 'crash') shake = 0.23
       if (e.type === 'glass' || e.type === 'smash' || e.type === 'playerHit') shake = driving ? 0.28 : 0.095
     }
     game.events.length = 0
     if (game.status !== 'playing') ending += dt
-    if (!driving) {
+    if (driving) {
+      for (const o of game.obstacles)
+        if (o.car && o.active && o.wrecked && !o.sunk)
+          fx.smoke({ ...o, y: o.y + bend(o.x), heading: o.yaw }, dt)
+    } else {
       fx.smoke(p.car, dt)
       for (const e of game.enemies) if (e.active) fx.smoke(e.car, dt)
     }
@@ -308,7 +365,7 @@ export function roadView(game) {
     shake *= Math.exp(-dt * 9)
     if (driving) {
       cam.position.set(-11, 15 + jiggle, p.y * 0.49 + jiggle)
-      cam.lookAt(9, 0, p.y * 0.31)
+      cam.lookAt(9, 0, p.y * 0.31 + bend(14) * 0.52)
       lark.group.position.z = p.y
       lark.group.rotation.y = -p.yaw
       lark.group.rotation.x = -game.lateral * 0.007
@@ -351,12 +408,21 @@ export function roadView(game) {
     const hazards = game.booths || game.obstacles
     hazards.forEach((o, i) => {
       const { group, car } = objects[i]
-      const age = o.hit ? game.time - o.hitTime : 0
-      group.visible = o.x > -12 && o.x < 72 && age < 0.85
+      group.visible = o.active !== false && o.x > -13 && o.x < 76
       if (!group.visible) return
-      group.position.set(o.x, 0, o.y + (o.push || 0) * age * 7)
-      group.rotation.set(0, -(o.yaw || 0) + age * 2, car ? 0 : -age * 3)
-      if (car) car.roll(dt * o.speed)
+      const y = o.y + bend(o.x)
+      if (car) {
+        const angle = Math.atan2(bend(o.x + 1) - bend(o.x - 1), 2)
+        group.position.set(o.x, o.height, y)
+        group.rotation.set(o.roll, -o.yaw - angle, o.pitch, 'YZX')
+        car.damage(o)
+        car.roll(dt * o.speed)
+      } else {
+        // Knock barriers flat, leaving the boards behind on the asphalt.
+        const fall = o.hit ? Math.min(1, (game.time - o.hitTime) * 3) : 0
+        group.position.set(o.x + fall * 1.7, fall * 0.12, y)
+        group.rotation.set(0, (o.push || 0) * fall * 0.3, (-fall * Math.PI) / 2)
+      }
     })
     marks(pointer)
   }

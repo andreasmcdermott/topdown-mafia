@@ -168,7 +168,13 @@ export function sound(type, slow = false, pan = 0, vol = 1, event) {
     src.start(now)
     src.stop(now + dur + 0.01)
   }
-  if (type === 'crash') {
+  if (type === 'horn') {
+    for (const hz of [322, 406]) layer(hz, hz * .94, .45, .12, 'sawtooth')
+  } else if (type === 'splash') {
+    layer(315, 60, .48, .7, 'triangle')
+    layer(4200, 650, .89, 1.04, 'noise')
+    layer(6700, 1100, .63, .52, 'noise', .13)
+  } else if (type === 'crash') {
     sample('shatter', 1, rate * .76, pan, vol * .9)
     layer(128, 28, .84, .92, 'triangle')
     layer(4200, 82, .92, 1.1, 'noise')

@@ -13,7 +13,7 @@ A first set of original game miniatures set in the fictional American port of Po
 | The Marlowe | Clear 24 guards from the hotel | On foot |
 | River Run | Survive a bridge ambush as a passenger | Aim, fire and use bullet time as on foot. Tap Space or A / Cross to duck. The pistols reload automatically. |
 | Freight Terminal | Clear 17 guards from Pier 7 | On foot |
-| The Getaway | Beat the clock on the drive back | Steer with A/D or left stick, accelerate with W or RT, brake with S or LT. |
+| The Getaway | Ram gold-striped rivals off the bridge and beat the clock | Steer with A/D or left stick, accelerate with W or RT, brake with S or LT. |
 
 ### The Marlowe
 

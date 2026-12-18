@@ -203,7 +203,7 @@ test('toll booths block shots and crossing is survivable without firing at every
 })
 
 test('escape timer starts on throttle, braking works and repeated collisions cost the race', () => {
-  const g = new Escape(getaway, 'Easy')
+  const g = new Escape(getaway, 'Hard')
   for (let i = 0; i < 120; i++) g.tick({})
   assert.equal(g.time, 0)
   for (let i = 0; i < 120; i++) g.tick({ gas: 1 })
@@ -216,15 +216,61 @@ test('escape timer starts on throttle, braking works and repeated collisions cos
   assert.ok(g.distance > 300 && g.distance < getaway.length)
 })
 
-test('a full-throttle line clears every checkpoint and moving car on Hard', () => {
+test('reaching Port Mercy in time still requires taking out rivals', () => {
+  const g = new Escape(getaway, 'Easy')
+  for (const [difficulty, target] of [
+    ['Hard', 3],
+    ['Medium', 2],
+    ['Easy', 1],
+  ]) {
+    g.setDifficulty(difficulty)
+    assert.equal(g.required, target)
+  }
+  for (let i = 0; i < 36 / STEP && g.status === 'playing'; i++) g.tick({ gas: 1 })
+  assert.equal(g.distance, getaway.length)
+  assert.ok(g.time < g.limit)
+  assert.equal(g.takedowns, 0)
+  assert.equal(g.status, 'dead')
+})
+
+test('a struck civilian keeps sliding until it plunges through the water and never scores', () => {
+  const g = new Escape({ ...getaway, barricades: [], rivals: [], traffic: [[4, 0, 7]] }, 'Hard')
+  const car = g.obstacles[0]
+  for (let i = 0; i < 4 / STEP && !car.hit; i++) g.tick({ gas: 1 })
+  assert.ok(car.hit)
+  const start = car.x
+  for (let i = 0; i < 0.9 / STEP; i++) g.tick({ brake: 1 })
+  assert.ok(car.active && car.wrecked && !car.sunk)
+  assert.ok(car.x > start && Math.abs(car.y) > getaway.halfWidth && Math.abs(car.yaw) > 1)
+  assert.equal(g.breaches.length, 1)
+  for (let i = 0; i < 2 / STEP; i++) g.tick({ brake: 1 })
+  assert.ok(car.sunk && !car.active && car.height < -1.32)
+  assert.equal(g.events.filter((e) => e.type === 'splash').length, 1)
+  assert.equal(g.takedowns, 0)
+  assert.equal(g.crashes, 1)
+})
+
+test('steering at full throttle can take out all four rivals and clear every roadblock on Hard', () => {
   const g = new Escape(getaway, 'Hard')
-  const lanes = [1, 1, -1, -1, 1, 0, 1, -1, 1, -1, 0]
+  const lanes = [1, 1, -1, -1, 1, 0, 1, -1]
   for (let i = 0; i < 32 / STEP && g.status === 'playing'; i++) {
-    const index = getaway.barricades.findIndex(([x]) => x > g.distance - 9)
-    const offset = (lanes[index] ?? 0) * 4.4 - g.player.y
-    g.tick({ gas: 1, x: Math.abs(offset) > 0.33 ? Math.sign(offset) : 0 })
+    const rival = g.rivals.find((o) => o.active && !o.hit && !o.repelled)
+    const index = getaway.barricades.findIndex(([x]) => x > g.distance - 6)
+    const next = getaway.barricades[index]
+    let target = next && next[0] - g.distance < 35 ? lanes[index] * 4.4 : 0
+    // Hold the lane until the rival pulls alongside, then steer into it.
+    if (rival) target = rival.x < -0.4 ? g.player.y : rival.y
+    const delta = target - g.player.y
+    g.tick({ gas: 1, x: Math.abs(delta) > 0.46 ? Math.sign(delta) : 0 })
   }
   assert.equal(g.status, 'won')
   assert.equal(g.crashes, 0)
   assert.ok(g.time < g.limit)
+  assert.equal(g.takedowns, 4)
+  assert.equal(g.breaches.length, 4)
+  assert.equal(g.events.filter((e) => e.type === 'splash').length, 4)
+  const retry = new Escape(getaway, 'Hard')
+  assert.equal(retry.breaches.length, 0)
+  assert.equal(retry.takedowns, 0)
+  assert.ok(retry.rivals.every((o) => !o.active && !o.wrecked))
 })

@@ -759,3 +759,16 @@ td:not(:first-child) {
   font-variant-numeric: tabular-nums;
 }
 #timer.urgent { color: #ff785f; }
+#ram-goal {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  padding: .4em 2.5em .5em var(--edge);
+  font-size: .94em;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: .095em;
+  background: linear-gradient(90deg, #070a13e8, #070a1399 75%, transparent);
+  white-space: pre;
+}
+#ram-goal.met { color: #9befce; }

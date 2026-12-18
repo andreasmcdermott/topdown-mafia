@@ -40,7 +40,12 @@ function reflectSettings(map = marlowe) {
   $('manual-time').textContent = 'Bullet time · ' + level.bulletTime + '\u00a0s'
   $('difficulty-detail').textContent =
     map === getaway
-      ? getaway.limits[settings.difficulty] + ' seconds to escape'
+      ? getaway.limits[settings.difficulty] +
+        ' seconds · Ram ' +
+        getaway.targets[settings.difficulty] +
+        ' of ' +
+        getaway.rivals.length +
+        ' rivals off the bridge'
       : map === river
         ? level.bulletTime + ' s bullet time · Gunmen aim for ' + level.Revolver + ' s'
         : level.bulletTime + ' s bullet time · Guards aim for ' + level.Orchestra + '–' + level.Duet + ' s'
@@ -122,7 +127,7 @@ function guide(map) {
   $('manual').querySelector('p').hidden = road
   $('mission').textContent = map === freight ? 'Clear Pier 7.' : 'Clear the Marlowe.'
   $('manual').querySelector('p:last-child').textContent = drive
-    ? 'Reach Port Mercy before time runs out. The clock starts on acceleration. Crashes cost speed.'
+    ? 'Steer hard into the side of gold-striped cars when they pull alongside. Knock them off the bridge and reach Port Mercy before time runs out. Avoid green traffic.'
     : road
       ? 'Survive the crossing. Duck as the warning ring turns red. You can’t shoot while ducking. Both pistols reload automatically after 16 shots.'
       : 'Vault low cover to dodge fire. Pillars and shelves stop bullets. Release bullet time to recharge. Press H during play to reopen this guide.'
@@ -191,7 +196,13 @@ function show(mode) {
         ],
       ],
       dead: [
-        drive ? 'Time’s up' : game.deathByBat ? 'Knocked out' : 'Shot down',
+        drive
+          ? game.distance >= game.map.length
+            ? 'Still tailed'
+            : 'Time’s up'
+          : game.deathByBat
+            ? 'Knocked out'
+            : 'Shot down',
         [
           ['again', 'Retry'],
           ['levels', 'Choose level'],
@@ -204,12 +215,12 @@ function show(mode) {
     const headings = $('results').querySelectorAll('dt')
     headings[0].textContent = drive ? 'Distance' : chase ? 'Gunmen down' : 'Guards down'
     headings[2].textContent = drive ? 'Crashes' : 'Hits / shots'
-    headings[3].textContent = drive ? 'Time left' : 'Accuracy'
+    headings[3].textContent = drive ? 'Rivals out' : 'Accuracy'
     $('score').textContent = drive ? Math.floor(game.distance) + ' m' : count + ' / ' + game.enemies.length
     $('elapsed').textContent = (drive ? game.time : elapsed).toFixed(1) + ' s'
     $('shot-count').textContent = drive ? game.crashes : game.hits + ' / ' + game.fired
     $('accuracy').textContent = drive
-      ? Math.max(0, game.limit - game.time).toFixed(1) + ' s'
+      ? game.rivalScore
       : game.fired
         ? Math.round((100 * game.hits) / game.fired) + '%'
         : '—'
@@ -246,6 +257,7 @@ function start(map = game.map) {
   }
   document.title = 'Gilt & Lead • ' + map.name
   $('timer').hidden = !drive
+  $('ram-goal').hidden = !drive
   $('abilities').hidden = drive
   $('ammo').hidden = drive
   document.querySelector('.objective svg').style.display = road ? 'none' : ''

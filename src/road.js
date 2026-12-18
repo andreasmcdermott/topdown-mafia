@@ -26,28 +26,58 @@ export const getaway = {
   length: 540,
   halfWidth: 6.6,
   limits: { Easy: 35, Medium: 33, Hard: 31 },
-  // Distance, lanes blocked (-1 left, 0 center, 1 right).
+  targets: { Easy: 1, Medium: 2, Hard: 3 },
+  // Bridge centerline offsets in metres. Both the road and the tires follow these bends.
+  bends: [
+    [0, 0],
+    [52, 0],
+    [118, 8],
+    [191, -6],
+    [260, 7],
+    [337, -8],
+    [399, 2],
+    [457, 8],
+    [526, 0],
+  ],
+  // Leave space for a running fight between each pair of checkpoints.
   barricades: [
-    [55, 0],
-    [97, -1, 0],
-    [147, 1],
-    [185, 0, 1],
-    [239, -1],
-    [277, -1, 1],
-    [323, 0],
-    [371, 0, 1],
-    [415, -1, 0],
-    [463, 1],
-    [508, -1, 1],
+    [87, 0],
+    [128, -1, 0],
+    [218, 1],
+    [258, 0, 1],
+    [350, -1],
+    [391, -1, 1],
+    [480, 0],
+    [518, 0, 1],
   ],
-  // Starting distance, lane, speed. Traffic can be overtaken on either side.
   traffic: [
-    [39, -1, 7],
-    [79, 0, 7],
-    [137, 0, 7],
-    [202, 1, 7],
-    [294, 0, 7],
+    [57, -1, 7],
+    [141, 0, 7],
+    [227, 1, 7],
+    [311, 0, 7],
+    [358, 0, 7],
   ],
+  // Distance to pull up from behind, preferred side and distance to break off.
+  rivals: [
+    [12, 1, 74],
+    [143, -1, 204],
+    [273, 1, 337],
+    [406, -1, 466],
+  ],
+}
+
+// Piecewise cubic easing gives horizontal tangents at the crests.
+export function roadCenter(map, distance) {
+  if (!map.bends) return 0
+  const bends = map.bends
+  for (let i = 1; i < bends.length; i++) {
+    const [end, b] = bends[i]
+    if (distance > end) continue
+    const [start, a] = bends[i - 1]
+    const t = Math.max(0, (distance - start) / (end - start))
+    return a + (b - a) * t * t * (3 - 2 * t)
+  }
+  return bends.at(-1)[1]
 }
 
 export const reloadSeconds = 1.25
@@ -308,6 +338,11 @@ export class Crossing extends Run {
   }
 }
 
+const laneWidth = 4.4
+function sedan(x, y, speed) {
+  return { ...vehicle(x, y), speed, yaw: 0, w: 4.45, h: 1.86, active: true, car: true }
+}
+
 export class Escape extends Run {
   constructor(map, difficulty) {
     super(difficulty)
@@ -316,17 +351,138 @@ export class Escape extends Run {
     this.enemies = []
     this.speed = this.distance = this.lateral = this.crashes = this.stun = 0
     this.started = false
-    this.limit = map.limits[difficulty]
+    this.breaches = []
+    this.takedowns = 0
+    this.setDifficulty(difficulty)
+    this.rivals = map.rivals.map(([start, side, end]) => ({
+      ...sedan(-14, 0, 0),
+      rival: true,
+      start,
+      side,
+      end,
+      active: false,
+      joined: false,
+    }))
     this.obstacles = [
       ...map.barricades.flatMap(([x, ...lanes]) =>
-        lanes.map((l) => ({ x, y: l * 4.4, speed: 0, w: 0.58, h: 4.2 })),
+        lanes.map((l) => ({ x, y: l * laneWidth, speed: 0, w: 0.58, h: 4.2, active: true })),
       ),
-      ...map.traffic.map(([x, l, speed]) => ({ x, y: l * 4.4, speed, w: 4.45, h: 1.86 })),
+      ...map.traffic.map(([x, l, speed]) => sedan(x, l * laneWidth, speed)),
+      ...this.rivals,
     ]
   }
   setDifficulty(name) {
     super.setDifficulty(name)
     this.limit = this.map.limits[name]
+    this.required = this.map.targets[name]
+  }
+  get rivalScore() {
+    return this.takedowns >= this.required ? this.takedowns + ' ✓' : this.takedowns + ' / ' + this.required
+  }
+
+  approach(o, dt) {
+    const p = this.player
+    if (!o.joined) {
+      if (this.distance < o.start) return
+      o.joined = o.active = true
+      // Approach on the open side, with room to build up a sideswipe.
+      if (o.side * p.y > 1.25) o.side *= -1
+      o.y = clamp(p.y + o.side * 4.2, -5.35, 5.35)
+    }
+    if (!o.active) return
+    if (this.distance >= o.end || o.repelled) {
+      // A missed rival falls in behind the Lark at the checkpoint.
+      o.speed = Math.max(0, o.speed - 20 * dt)
+      o.x += (o.speed - this.speed) * dt
+      if (o.x < -13) o.active = false
+      return
+    }
+    const closing = clamp((1.45 - o.x) * 3, -3, 13)
+    if (o.x < -4.1 && o.x + closing * dt >= -4.1) this.events.push({ type: 'horn', x: o.x, y: o.y })
+    o.speed = this.speed + closing
+    o.x += closing * dt
+    // Telegraph a move, then close the gap and try to shove Rook.
+    const closingIn = this.distance > o.start + 43
+    const target = clamp(p.y + o.side * (closingIn ? 0 : 3.85), -5.42, 5.42)
+    const turn = clamp(target - o.y, -4.4 * dt, 4.4 * dt)
+    if (o.x < -4 || closingIn) o.y += turn
+    else o.side = Math.sign(o.y - p.y) || o.side
+    o.yaw = closingIn ? -o.side * 0.16 : 0
+  }
+  traffic(o, dt) {
+    o.x += (o.speed - this.speed) * dt
+    const ahead = this.map.barricades.find(([x]) => x > o.x + this.distance)
+    if (ahead && ahead[0] - o.x - this.distance < 26) {
+      const open = [-1, 0, 1].filter((l) => !ahead.slice(1).includes(l))
+      const lane = open.sort((a, b) => Math.abs(a * laneWidth - o.y) - Math.abs(b * laneWidth - o.y))[0]
+      const turn = clamp(lane * laneWidth - o.y, -2.95 * dt, 2.95 * dt)
+      o.y += turn
+      o.yaw = Math.atan2(turn, dt * o.speed)
+    } else o.yaw = 0
+  }
+  impact(o) {
+    const p = this.player
+    const side = Math.sign(o.y - p.y) || o.side || 1
+    // A deliberate broadside is rewarded. Rear-ending traffic still costs speed.
+    const ram = o.rival && Math.abs(o.x) < 3.85 && this.speed > 7 && this.lateral * side > 2.35
+    if (o.rival && !ram) {
+      if (o.repelled) {
+        // Stay separated if the player keeps steering into a departing rival.
+        if (Math.abs(o.x) < 4.2) p.y = clamp(o.y - side * 1.84, -5.55, 5.55)
+        return
+      }
+      o.repelled = true
+      o.y = clamp(p.y + side * 2, -5.55, 5.55)
+      this.lateral = -side * 11
+      this.speed *= 0.79
+      this.events.push({ type: 'metal', x: 0, y: p.y + side, dir: 0 })
+      return
+    }
+    o.hit = true
+    o.hitTime = this.time
+    o.push = side
+    if (o.car) {
+      o.spin = side * (ram ? 2.4 : 3.8)
+      o.slide = side * (ram ? 13 : 8.4)
+      o.speed = ram ? this.speed + 2.5 : Math.max(o.speed, this.speed * 0.72)
+      o.broken.add('rear')
+    }
+    if (ram) {
+      this.lateral *= -0.45
+      this.events.push({ type: 'metal', x: o.x, y: p.y + side, dir: (side * Math.PI) / 2 })
+    } else if (!this.stun) {
+      this.crashes++
+      this.speed *= 0.27
+      this.stun = 0.55
+      this.lateral *= -0.35
+    }
+    this.events.push({ type: o.car ? 'glass' : 'smash', x: o.x * 0.6, y: p.y, dir: 0 })
+  }
+  skid(o, dt) {
+    // Keep simulating the car, even when the Lark brakes and the wreck
+    // travels ahead of it. Only retire it below the bridge deck.
+    o.x += (o.speed - this.speed) * dt
+    o.y += o.slide * dt
+    o.yaw += o.spin * dt
+    o.speed *= Math.exp(-dt * (o.wrecked ? 1.9 : 0.67))
+    const edge = this.map.halfWidth + 1
+    const reach = Math.abs(Math.sin(o.yaw)) * 2.2 + Math.abs(Math.cos(o.yaw)) * 0.91
+    if (!o.wrecked && Math.abs(o.y) + reach >= edge) {
+      o.wrecked = true
+      o.slide *= 0.85
+      this.breaches.push({ distance: this.distance + o.x, lane: o.push })
+      this.events.push({ type: 'crash', x: o.x, y: o.push * edge, dir: o.yaw })
+      if (o.rival) this.takedowns++
+    }
+    const drop = Math.max(0, Math.abs(o.y) - edge)
+    o.height = 0.17 * Math.sin(Math.min(Math.PI, (this.time - o.hitTime) * 5)) - 0.13 * drop * drop
+    o.roll = o.push * (0.15 - 0.47 * drop)
+    o.pitch = -0.19 * drop
+    if (!o.sunk && o.height < -1.36) {
+      o.sunk = true
+      this.events.push({ type: 'splash', x: o.x, y: o.y, dir: o.yaw })
+    }
+    if (o.height < -10) o.active = false
   }
   tick(input, dt = STEP) {
     if (this.status !== 'playing') return
@@ -338,41 +494,32 @@ export class Escape extends Run {
     this.stun = Math.max(0, this.stun - dt)
     const accel = this.stun ? 0 : gas * 10 - (input.brake || 0) * 22 - 1.5
     this.speed = clamp(this.speed + dt * accel, 0, 21)
+    const before = roadCenter(this.map, this.distance)
     this.distance = Math.min(this.distance + this.speed * dt, this.map.length)
+    const bend = roadCenter(this.map, this.distance) - before
     const steer = clamp(input.x || 0, -1, 1) * Math.min(this.speed * 0.85, 9)
     this.lateral += (steer - this.lateral) * dt * 9
-    p.y = clamp(p.y + dt * this.lateral, -5.55, 5.55)
+    // Partial steering assist keeps the original response through the bends.
+    p.y = clamp(p.y + dt * this.lateral - bend * 0.58, -5.55, 5.55)
     if (Math.abs(p.y) === 5.55 && p.y * this.lateral > 0) {
       this.lateral = 0
       this.speed = Math.max(0, this.speed - 11 * dt)
     }
-    p.yaw = Math.atan2(this.lateral, Math.max(8, this.speed)) * 0.6
+    p.yaw = Math.atan2(this.lateral + (bend * 0.42) / dt, Math.max(8, this.speed)) * 0.6
     for (const o of this.obstacles) {
-      o.x += (o.speed - this.speed) * dt
-      if (o.speed && !o.hit) {
-        // Civilian drivers merge into the nearest open lane before the checkpoint.
-        const ahead = this.map.barricades.find(([x]) => x > o.x + this.distance)
-        if (ahead && ahead[0] - o.x - this.distance < 26) {
-          const open = [-1, 0, 1].filter((l) => !ahead.slice(1).includes(l))
-          const lane = open.sort((a, b) => Math.abs(a * 4.4 - o.y) - Math.abs(b * 4.4 - o.y))[0]
-          const turn = clamp(lane * 4.4 - o.y, -2.95 * dt, 2.95 * dt)
-          o.y += turn
-          o.yaw = Math.atan2(turn, dt * o.speed)
-        } else o.yaw = 0
+      if (o.hit && o.car) {
+        if (o.active) this.skid(o, dt)
+        continue
       }
-      if (o.hit || Math.abs(o.x) > 2.04 + o.w / 2 || Math.abs(o.y - p.y) > 0.88 + o.h / 2) continue
-      o.hit = true
-      o.hitTime = this.time
-      o.push = o.y < p.y ? -1 : 1
-      if (!this.stun) {
-        this.crashes++
-        this.speed *= 0.27
-        this.stun = 0.55
-        this.lateral *= -0.35
-      }
-      this.events.push({ type: o.speed ? 'glass' : 'smash', x: o.x * 0.6, y: p.y, dir: 0 })
+      if (o.rival) this.approach(o, dt)
+      else if (o.car) this.traffic(o, dt)
+      else o.x -= this.speed * dt
+      if (!o.active || o.hit || Math.abs(o.x) > 2.04 + o.w / 2 || Math.abs(o.y - p.y) > 0.88 + o.h / 2)
+        continue
+      this.impact(o)
     }
-    if (this.distance >= this.map.length - 1e-8) this.status = 'won'
+    if (this.distance >= this.map.length - 1e-8)
+      this.status = this.takedowns >= this.required ? 'won' : 'dead'
     else if (this.time >= this.limit) this.status = 'dead'
   }
 }

@@ -123,3 +123,57 @@ test('River Run shows both magazines empty during reload and restores both autom
   await expect(page.locator('#shot-count')).toHaveText('0 / 17')
   expect(errors).toEqual([])
 })
+
+test('sideswiping a rival updates the Getaway goal and retry clears it', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Choose level' }).click()
+  await page.locator('#levels [data-action=getaway]').click()
+  const goal = page.locator('#ram-goal')
+  await expect(goal).toHaveText('Rivals out 0 / 3')
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => parseInt(document.querySelector('#tally').textContent) <= 506)
+  await page.keyboard.down('d')
+  await expect(goal).toHaveText('Rivals out 1 / 3')
+  await page.keyboard.up('d')
+  await page.keyboard.up('w')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#accuracy')).toHaveText('1 / 3')
+  await page.getByRole('button', { name: 'Restart' }).click()
+  await expect(goal).toHaveText('Rivals out 0 / 3')
+})
+
+test('a wreck stays visible past the old cutoff and disappears only after sinking', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Start game' })).toBeVisible({ timeout: 15000 })
+  const states = await page.evaluate(async () => {
+    const { Escape, getaway } = await import('/src/road.js')
+    const { roadView } = await import('/src/roadview.js')
+    const { STEP } = await import('/src/sim.js')
+    const g = new Escape(getaway, 'Hard')
+    const car = g.obstacles.find((o) => o.car && !o.rival)
+    // Brake after a rear-end collision so the wreck stays in the camera's field of view.
+    car.x = 4
+    car.y = 0
+    const view = roadView(g)
+    view.resize()
+    const draw = () => view.update(STEP, STEP, {})
+    draw()
+    const model = view.scene.children.find(
+      (o) => o.isGroup && o.position.x === car.x && o.position.z === car.y,
+    )
+    if (!model) throw new Error('Missing civilian sedan')
+    for (let i = 0; i < 4 / STEP && !car.hit; i++) g.tick({ gas: 1 })
+    const samples = []
+    for (const age of [0.1, 0.9, 2.5]) {
+      while (g.time < car.hitTime + age) g.tick({ brake: 1 })
+      draw()
+      samples.push([model.visible, car.sunk === true])
+    }
+    return samples
+  })
+  expect(states).toEqual([
+    [true, false],
+    [true, false],
+    [false, true],
+  ])
+})

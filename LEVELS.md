@@ -29,9 +29,13 @@ The strapped parcels are low enough to shoot and vault over. Tall wooden crates 
 
 ## 04 · The Getaway
 
-![The first roadblock ahead of the Lark](previews/Getaway.jpg)
+![A gold-striped pursuer alongside the Lark on the bridge](previews/Getaway.jpg)
 
-Drive the Lark back across the bridge and cover 540 metres before time runs out. The clock starts on acceleration. There are 11 roadblocks and five moving cars. Cars merge ahead of each barricade. A collision cuts speed and briefly interrupts acceleration. Check time and crashes at the end of the run.
+[Watch a sideswipe and a traffic collision](previews/Getaway.mp4)
+
+Race the Lark around the bends of the 540-metre bridge. The clock starts when you accelerate. Dodge eight roadblocks and five green civilian cars. Crashes cost speed.
+
+Four gold-striped cars will come up from behind. Listen for the horn. When **RAM** appears, keep your speed up and steer hard into the car’s side. If you wait, the driver will try to shove you into the railing. Only rivals knocked through the rail count toward your goal.
 
 | Action | Keyboard | Standard controller |
 | --- | --- | --- |
@@ -39,10 +43,16 @@ Drive the Lark back across the bridge and cover 540 metres before time runs out.
 | Steer | A / D | Left stick |
 | Brake | S | LT / L2 |
 
-Easy gives you 35 seconds, Medium 33 and Hard 31. Try to clear the bridge without a crash.
+Cross the finish line before time runs out and meet the takedown goal for your difficulty.
+
+| Difficulty | Time | Rivals to knock off the bridge |
+| --- | --- | --- |
+| Easy | 35 s | 1 of 4 |
+| Medium | 33 s | 2 of 4 |
+| Hard | 31 s | 3 of 4 |
 
 ## Layout and encounter data
 
 - `src/level.js` contains The Marlowe and the shared floor plan helpers. `src/freight.js` defines the terminal rooms, portals, furniture, spawn and patrols. Each run gets fresh breakable objects.
-- `src/road.js` defines the bridge lengths, gunmen, booths, traffic and roadblock positions. The bridge scrolls past the Lark. Forward travel is along X and lateral motion is along Y. The two modes use different cameras and share the vehicle and bridge meshes in `src/bridge.js`.
+- `src/road.js` defines the bridge lengths, gunmen, booths, bends, traffic, rival approaches and roadblock positions. The bridge scrolls past the Lark. Forward travel is along X and lateral motion is along Y. The two modes use different cameras and share the vehicle and bridge meshes in `src/bridge.js`.
 - `tests/levels.test.js` plays all three new encounters to completion with simulated controls. `tests/levels.spec.js` covers the selector, input, help, retries and switching between modes in Chrome.

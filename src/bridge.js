@@ -2,15 +2,17 @@ import * as T from 'three'
 import { builder, canvasMap, plane, halo, sun } from './geometry.js'
 import { model, person } from './assets.js'
 import { coachwork } from './coachwork.js'
+import { roadCenter } from './road.js'
 
 // A rolling strip keeps the camera, shadows and playable space close to the origin.
-function span(width, dawn) {
+function span(width, dawn, phase = 0) {
+  const half = dawn ? 2 : 8
   const group = new T.Group(),
     b = builder()
-  const tex = canvasMap(1024, 1024, (c, w, h) => {
+  const tex = canvasMap(dawn ? 256 : 1024, 1024, (c, w, h) => {
     c.fillStyle = dawn ? '#49404a' : '#272f43'
     c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 12500; i++) {
+    for (let i = 0; i < (dawn ? 3125 : 12500); i++) {
       c.fillStyle = i % 2 ? '#809db32b' : '#05071240'
       c.fillRect(Math.random() * w, Math.random() * h, Math.random() * 55, Math.random() * 4)
     }
@@ -24,51 +26,53 @@ function span(width, dawn) {
         c.fillRect(0, h / 2 + side * (h / 3 + (i - 0.5) * 105), w, 18)
       }
     }
-    for (const x of [0, w - 6]) {
-      c.fillStyle = '#121622'
-      c.fillRect(x, 0, 6, h)
-    }
+    if (!dawn || !phase)
+      for (const x of [0, w - 6]) {
+        c.fillStyle = '#121622'
+        c.fillRect(x, 0, 6, h)
+      }
   })
-  const asphalt = plane(tex, 16, width * 2, 0, 0, 0)
+  const asphalt = plane(tex, 2 * half, width * 2, 0, 0, 0)
   asphalt.material.transparent = false
   asphalt.material.depthWrite = true
   group.add(asphalt)
   for (const side of [-1, 1]) {
     const edge = width * side
-    for (let x = -7.5; x < 8; x++) {
+    for (let x = 0.5 - half; x < half; x++) {
       b.box(x, edge + side * 0.65, 0.11, 0.995, 1.3, 0.22, 0x545a65)
       b.box(x, edge + side * 0.11, 0.13, 0.97, 0.22, 0.26, 0xaaa092)
     }
     const z = edge + side * 1.11
-    // Only the chase needs independently breakable lengths of railing.
+    // Rail sections stay tied to their position on the bridge.
     const section = (x) => {
-      if (dawn) return [group, b]
       const chunk = new T.Group()
       chunk.userData = { side, x }
       group.add(chunk)
       return [chunk, builder()]
     }
-    for (let x = -7; x < 8; x += 2) {
+    for (let x = 1 - half; x < half; x += 2) {
       const [chunk, rail] = section(x)
       rail.box(x, z, 0.39, 2, 0.47, 0.6, 0x292e3c)
       for (const y of [0.84, 1.18]) rail.box(x, z, y, 2, 0.13, 0.12, 0x786455)
       for (const dx of [-1, 0]) rail.box(x + dx, z, 0.92, 0.09, 0.09, 0.65, 0x353848)
-      if (!dawn) chunk.add(rail.bake())
+      chunk.add(rail.bake())
     }
-    for (const x of [-4, 4]) {
-      const u = x + side * 1.6
+    for (const x of dawn ? [0] : [-4, 4]) {
+      const u = x + side * (dawn ? 0.75 : 1.6)
       const v = edge + side * 0.65
-      const [lamp, post] = section(u)
-      post.tube(u, v, 1.55, 0.064, 3, 0x292e3b)
-      post.tube(u, v, 0.52, 0.153, 0.68, 0x343143)
-      post.tube(u, v, 2.98, 0.24, 0.15, 0xc79955)
-      post.tube(u, v, 3.27, 0.185, 0.55, 0xffdfa2, 'glow')
-      post.tube(u, v, 3.6, 0.24, 0.12, 0x39313a)
-      halo(lamp, u, v, 3.25, 2.9, 2.9, 0xffae55, 0.91)
-      halo(lamp, u, v - side * 1.64, 0.022, 5, 6, 0xff973a, 0.54)
-      if (!dawn) lamp.add(post.bake())
-      for (let j = 0; j < 165; j++) {
-        const dx = Math.random() * 8 - 4
+      if (!dawn || (phase % 2 === 0) === (side === 1)) {
+        const [lamp, post] = section(u)
+        post.tube(u, v, 1.55, 0.064, 3, 0x292e3b)
+        post.tube(u, v, 0.52, 0.153, 0.68, 0x343143)
+        post.tube(u, v, 2.98, 0.24, 0.15, 0xc79955)
+        post.tube(u, v, 3.27, 0.185, 0.55, 0xffdfa2, 'glow')
+        post.tube(u, v, 3.6, 0.24, 0.12, 0x39313a)
+        halo(lamp, u, v, 3.25, 2.9, 2.9, 0xffae55, 0.91)
+        halo(lamp, u, v - side * 1.64, 0.022, 5, 6, 0xff973a, 0.54)
+        lamp.add(post.bake())
+      }
+      for (let j = 0; j < (dawn ? 80 : 165); j++) {
+        const dx = (Math.random() - 0.5) * (dawn ? 4 : 8)
         b.box(
           x + dx,
           z + side * (0.6 + Math.random() * 13),
@@ -81,14 +85,14 @@ function span(width, dawn) {
         )
       }
     }
-    for (const x of [-8, 0]) {
+    for (const x of dawn ? (phase % 2 ? [] : [0]) : [-8, 0]) {
       const [truss, steel] = section(x)
       steel.box(x, z, 1.4, 0.45, 0.48, 2.8, 0x263344)
       for (const s of [-1, 1])
         steel.box(x + s * 2, z, 1.69, 4.55, 0.25, 0.22, 0x435164, 'wood', 0, 0, -s * 0.49)
       steel.box(x, z, 2.83, 0.54, 0.54, 0.09, 0xb48354)
       steel.box(x, z, 2.92, 0.26, 0.26, 0.11, 0xf48445, 'glow')
-      if (!dawn) truss.add(steel.bake())
+      truss.add(steel.bake())
     }
   }
   group.add(b.bake())
@@ -113,28 +117,67 @@ export function bridge(scene, map, driving) {
   scene.add(new T.HemisphereLight(driving ? 0xffd1ae : 0xdce6ff, 0x93605b, 1.47))
   const light = sun(scene, -5, 16, 8, driving ? 2.1 : 1.76, driving ? 24 : 13)
   if (driving) {
+    // Occlude each wreck progressively as it sinks beneath the reflections.
+    const water = new T.Mesh(new T.PlaneGeometry(190, 170), new T.MeshBasicMaterial({ color: 0x382f42 }))
+    water.rotation.x = -Math.PI / 2
+    water.position.set(26, -1.32, 0)
+    scene.add(water)
     light.target.position.x = 12
     scene.fog = new T.Fog(0x9c7070, 41, 80)
   }
-  const tile = span(map.halfWidth, driving)
-  const tiles = Array.from({ length: driving ? 7 : 4 }, () => tile.clone())
+  const length = driving ? 4 : 16
+  const templates = Array.from({ length: driving ? 4 : 1 }, (_, i) => span(map.halfWidth, driving, i))
+  const tiles = Array.from({ length: driving ? 24 : 4 }, (_, i) => {
+    const tile = templates[i % templates.length].clone()
+    tile.matrixAutoUpdate = false
+    return tile
+  })
   scene.add(...tiles)
   const finish = plane(sign(driving ? 'PORT MERCY' : 'PIER  7'), 6.5, 1.6, 0, 0, 0.04)
   finish.rotation.order = 'YXZ'
   if (driving) finish.rotation.y = -Math.PI / 2
   scene.add(finish)
   return (distance, breaches = []) => {
+    const origin = roadCenter(map, distance)
+    const base = Math.floor(distance / (length * tiles.length)) * tiles.length
+    const start = Math.floor(distance / length) - (driving ? 3 : 1)
     tiles.forEach((g, i) => {
-      g.position.x = (i - 1) * 16 - (distance % 16)
-      if (driving) return
+      // Each section shears to meet its two neighbors. Wrapping by a whole
+      // strip preserves the lamps and texture when a tile returns up ahead.
+      let index = base + i
+      if (index < start) index += tiles.length
+      if (index >= start + tiles.length) index -= tiles.length
+      const d = index * length
+      const left = roadCenter(map, d - length / 2) - origin
+      const right = roadCenter(map, d + length / 2) - origin
+      g.matrix.set(
+        1,
+        0,
+        0,
+        d - distance,
+        0,
+        1,
+        0,
+        0,
+        (right - left) / length,
+        0,
+        1,
+        (right + left) / 2,
+        0,
+        0,
+        0,
+        1,
+      )
+      g.matrixWorldNeedsUpdate = true
       for (const piece of g.children) {
         const { side, x } = piece.userData
         if (!side) continue
-        const worldX = distance + g.position.x + x
+        const worldX = d + x
         piece.visible = !breaches.some((b) => b.lane === side && Math.abs(worldX - b.distance) < 3.3)
       }
     })
     finish.position.x = map.length - distance
+    finish.position.z = roadCenter(map, map.length) - origin
   }
 }
 
@@ -164,12 +207,23 @@ export function tollBooth() {
   return o
 }
 
-export function vehicle(name, breakable = false) {
+export function vehicle(name, breakable = false, rival = false) {
   const group = new T.Group(),
     car = model(name),
     wheels = [],
     lamps = new Map()
   group.add(car)
+  if (rival) {
+    // Gold roof bands distinguish the pursuing crew from green civilian cars.
+    const kit = builder()
+    for (const side of [-1, 1]) kit.box(-0.86, side * 0.42, 1.98, 2.29, 0.11, 0.016, 0xffba50, 'glow')
+    kit.box(-0.86, 0, 1.98, 0.41, 0.41, 0.016, 0xffba50, 'glow', Math.PI / 4)
+    group.add(kit.bake(false))
+    const paint = new T.MeshStandardMaterial({ color: 0x502132, roughness: 0.48 })
+    car.traverse((mesh) => {
+      if (mesh.material?.name === 'Billiard green') mesh.material = paint
+    })
+  }
   car.traverse((o) => {
     if (/^(Front|Rear)[LR](001)?$/.test(o.name)) wheels.push(o)
   })
