@@ -401,7 +401,7 @@ export function makeView(game, settings) {
     $('release').hidden = !game.slowExhausted
     $('release').textContent = pointer.pad ? 'Release LT' : 'Release Shift'
     const take = $('take')
-    take.hidden = !d || (!usable(d) && !!p.gun)
+    take.hidden = !d
     if (!take.hidden) {
       take.querySelector('kbd').textContent = pointer.pad ? 'X' : 'E'
       const action = d.stun ? 'Steal ' : ''

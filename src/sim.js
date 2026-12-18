@@ -54,6 +54,8 @@ export const pistol = { offset: 0.285, grip: 0.494, tip: 0.227 }
 export const padAimDistance = 4
 const dodgeDistance = 2.7
 const radius = 0.36
+const hitRadius = 0.41
+const pickupRange = 1.55
 // Earliest contact on a finite segment. Shared by eyesight, path smoothing and shots.
 export function hitBox(a, b, r, pad = 0) {
   if (r.rotated) {
@@ -89,7 +91,7 @@ export function hitCircle(a, b, c) {
     n = a.y - c.y
   const k = dx * dx + dy * dy,
     h = m * dx + n * dy,
-    q = m * m + n * n - 0.41 ** 2
+    q = m * m + n * n - hitRadius ** 2
   if (q <= 0) return 0
   const disc = h * h - k * q
   if (disc < 0 || h >= 0 || !k) return Infinity
@@ -756,30 +758,34 @@ export class Game extends Run {
   }
   pickupTarget() {
     const p = this.player
-    let best = null,
-      bestRange = Infinity,
-      bestPriority = -1
-    // Prefer loaded weapons, then a time-limited steal over a floor pickup.
-    for (const candidates of [this.enemies, this.drops]) {
-      const steal = candidates === this.enemies
-      for (const item of candidates) {
-        if (steal && (!item.alive || !item.stun || !item.gun || (!usable(item) && p.gun))) continue
-        const range = dist(p, item)
-        if (range >= 1.55 || this.blocks.some((r) => hitBox(p, item, r) <= 1)) continue
-        const priority = (usable(item) ? 2 : 0) + (steal ? 1 : 0)
-        if (priority > bestPriority || (priority === bestPriority && range < bestRange)) {
-          best = item
-          bestRange = range
-          bestPriority = priority
-        }
+    const nearest = (items, wantUsable, center = p, reach = pickupRange) => {
+      let best = null
+      for (const item of items) {
+        if (items === this.enemies && (!item.alive || !item.stun || !item.gun)) continue
+        if (usable(item) !== wantUsable) continue
+        const range = dist(center, item)
+        if (range >= reach || this.blocks.some((r) => hitBox(p, item, r) <= 1)) continue
+        best = item
+        reach = range
       }
+      return best
     }
-    return best
+    // Prefer a time-limited steal among usable choices. Empty guns are
+    // only useful for another throw when Rook has nothing in hand.
+    const ready = nearest(this.enemies, true) || nearest(this.drops, true)
+    if (ready || p.gun) return ready
+    const empty = nearest(this.enemies, false) || nearest(this.drops, false)
+    if (!empty) return null
+
+    // A throw lands on the near edge of the guard's hit circle. Treat
+    // overlapping weapons as one pickup, still checking reach through scenery.
+    const overlap = hitRadius + 1e-6
+    return nearest(this.enemies, true, empty, overlap) || nearest(this.drops, true, empty, overlap) || empty
   }
   pickup() {
     const p = this.player,
       d = this.pickupTarget()
-    if (!d || !p.alive || (!usable(d) && p.gun)) return
+    if (!d || !p.alive) return
     p.swing = null
     p.gun = d.gun
     p.weaponId = d.weaponId ?? d.id

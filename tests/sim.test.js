@@ -1108,3 +1108,56 @@ test('a sentry can investigate across the ballroom door and get back around its 
   assert.ok(dist(e, e.path[0]) < 0.025)
   assert.equal(d.open, 0)
 })
+
+test('the first pickup prompt after throwing empty pistols offers the stunned guard’s loaded gun', () => {
+  const g = new Game(), p = g.player, e = g.enemies[0]
+  isolate(g, e)
+  put(e, p.x, 14, Math.PI / 2)
+  p.ammo = 0
+  e.ammo = 1
+  g.tick({ throw: true })
+  for (let i = 0; i < 60 && !g.near; i++) g.tick({ y: -1 })
+  assert.ok(dist(p, g.drops[0]) < 1.55 && dist(p, e) > 1.55)
+  assert.equal(g.near, e)
+  g.tick({ pick: true })
+  assert.equal(p.gun, 'Duet')
+  assert.equal(p.ammo, 1)
+  assert.equal(g.drops[0].ammo, 0)
+  assert.equal(g.near, null)
+})
+
+test('a loaded floor weapon wins over a closer empty drop and an empty steal in either drop order', () => {
+  const g = new Game(), p = g.player, e = g.enemies[0]
+  isolate(g, e)
+  p.gun = null
+  p.ammo = 0
+  put(e, p.x + 0.4, p.y)
+  e.stun = 1
+  e.ammo = 0
+  const empty = { x: p.x, y: p.y, id: 0, gun: 'Twins', ammo: 0 }
+  const loaded = { x: p.x + 1.5, y: p.y, id: 2, gun: 'Orchestra', ammo: 3 }
+  g.drops = [empty, loaded]
+  assert.equal(g.pickupTarget(), loaded)
+  g.drops.reverse()
+  assert.equal(g.pickupTarget(), loaded)
+  g.tick({ pick: true })
+  assert.equal(p.weaponId, loaded.id)
+  assert.equal(p.ammo, 3)
+  assert.deepEqual(g.drops, [empty])
+  assert.equal(e.gun, 'Duet')
+  assert.equal(g.near, null)
+})
+
+test('overlapping drops favor ammo at the edge of reach but cannot be picked up through cover', () => {
+  const g = new Game(), p = g.player
+  p.gun = null
+  const empty = { x: p.x + 1.45, y: p.y, id: 0, gun: 'Twins', ammo: 0 }
+  const loaded = { x: p.x + 1.8, y: p.y, id: 2, gun: 'Orchestra', ammo: 4 }
+  g.drops = [empty, loaded]
+  assert.equal(g.pickupTarget(), loaded)
+  g.blocks.push(rect(p.x + 1.65, p.y, 0.1, 1))
+  assert.equal(g.pickupTarget(), empty)
+  g.blocks.pop()
+  g.drops = [loaded]
+  assert.equal(g.pickupTarget(), null)
+})
