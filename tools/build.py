@@ -40,6 +40,7 @@ wine = mat("Oxblood", "71182a")
 wool = mat("Carmine", "b22032")
 scarlet = mat("Ruby lapels", "e14038")
 cream = mat("Shirting", "fff1cf")
+linen = mat("Pressed linen", "fff9e8")
 tan = mat("Oatmeal gabardine", "d5b37b")
 sand = mat("Turned collar", "f9d69b")
 belt = mat("Burnished leather", "75402a")
@@ -392,7 +393,7 @@ def head(k, H):
         )
     oval((0, 0.048, 0.057), (0.176, 0.158, 0.166), hue, 16)
     for a in [-1, 1]:
-        oval((a * 0.16, -0.005, -0.051), (0.035, 0.026, 0.054), skin)
+        oval((a * 0.16, -0.005, -0.051), (0.035, 0.026, 0.054), skin, 9, 5)
         oval((a * 0.151, -0.056, 0.012), (0.018, 0.045, 0.091), hue, 9, 5, R("X", -13))
 
         def patch(q, m, off=0):
@@ -510,10 +511,54 @@ def head(k, H):
                 (A + B) / 2, (0.019, 0.039, (B - A).length / 2), [pale, gold, cream][i], 8, 5, span(A, B)
             )
             tube(A, B, 0.003, belt, 5)
-        oval(A, (0.038, 0.038, 0.04), gold)
+        oval(A, (0.038, 0.038, 0.04), gold, 8, 4)
     for v in bm.verts:
         v.co.x *= width
         v.co.z += H
+    done()
+
+
+def tails(hip, waist, depth, shell, lining, edge):
+    # One closed shell. Matching diagonals on the lining keep it inside the
+    # outer fabric when the hem bends. Start under the belt, clear the thighs
+    # at the second row and sweep the front edges out towards the knees.
+    part("Coat")
+    count = 19
+    materials.extend((shell, lining, edge))
+    rows = []
+    for drop, width, radius, back, opening in [
+        (0, waist, depth, 0, 1.03),
+        (0.10, waist + 0.092, depth + 0.06, 0.01, 1.16),
+        (0.23, waist + 0.128, depth + 0.096, 0.043, 1.18),
+        (0.39, waist + 0.157, depth + 0.115, 0.083, 1.14),
+        (0.54, waist + 0.198, depth + 0.144, 0.13, 1.16),
+    ]:
+        row = []
+        for j in range(count):
+            a = opening + (2 * pi - 2 * opening) * j / (count - 1)
+            z = hip + 0.088 - drop * (1 + 0.16 * (1 - cos(a)))
+            row.append([
+                bm.verts.new(((width - d) * sp(sin(a), 0.78),
+                              back - (radius - d) * sp(cos(a), 0.78), z))
+                for d in (0, 0.016)
+            ])
+        rows.append(row)
+
+    def face(vertices, index):
+        bm.faces.new(vertices).material_index = index
+
+    for top, bottom in zip(rows, rows[1:]):
+        for j in range(count - 1):
+            for side in (0, 1):
+                a, b = top[j][side], top[j + 1][side]
+                c, d = bottom[j + 1][side], bottom[j][side]
+                face((a, b, c), side)
+                face((a, c, d), side)
+        for j in (0, -1):
+            face(top[j] + bottom[j][::-1], 2)
+    for row in (rows[0], rows[-1]):
+        for a, b in zip(row, row[1:]):
+            face(a + b[::-1], 2)
     done()
 
 
@@ -541,66 +586,51 @@ def torso(k, H, W, D, hip, S):
     # Tailored stripe paths, collar, contrasting shirt and cravat
     if big:
         for i in range(16):
-            a = pi * 2 * (i + 0.5) / 16
-            line(
-                [
-                    (x * sp(sin(a), 0.78) * 1.004, -y * sp(cos(a), 0.78) * 1.004, z)
-                    for z, x, y in [
-                        (hip - 0.064, W * 0.82, D * 0.91),
-                        (hip + 0.135, W * waist, dep),
-                        (S - 0.09, W, D),
-                        (S + 0.012, W, 0.92 * D),
-                    ]
-                ],
-                0.0024,
-                pin,
-                5,
-            )
+            stripe = []
+            for z, w, d in [
+                (hip - 0.066, W * 0.82, dep),
+                (hip + 0.135, W * waist, dep),
+                (S - 0.09, W, D),
+                (S + 0.012, W, 0.92 * D),
+            ]:
+                a, b = [
+                    V((w * sp(sin(t), 0.78), -d * sp(cos(t), 0.78), 0))
+                    for t in (pi * i / 8, pi * (i + 1) / 8)
+                ]
+                center = (a + b) * 0.503 + z * Z
+                across = (b - a).normalized() * 0.0024
+                stripe.extend([center - across, center + across])
+            poly(stripe, [(j, j + 1, j + 3, j + 2) for j in (0, 2, 4)], pin)
     panel(
-        [(-0.127, -D * 0.94, S + 0.051), (0.127, -D * 0.94, S + 0.051), (0, -D * 1.12, S - 0.238)], cream
+        [(-0.126, -D - 0.009, S + 0.053), (0.126, -D - 0.009, S + 0.053),
+         (0, -D - 0.023, S - 0.231)], cream,
     )
     tie = gold if lady else red
     panel(
-        [
-            (0, -D * 1.18, S + 0.026),
-            (0.044, -D * 1.15, S - 0.159),
-            (0, -D * 1.17, S - 0.238),
-            (-0.044, -D * 1.15, S - 0.159),
-        ],
-        tie,
+        [(0, -D - 0.022, S + 0.01), (0.041, -D - 0.029, S - 0.157),
+         (0, -D - 0.032, S - 0.231), (-0.041, -D - 0.029, S - 0.157)],
+        tie, (0, 0.007, 0),
     )
-    box((0, -D * 1.084, S + 0.007), (0.056, 0.055, 0.056), tie, 0.007, R("Y", 45))
+    box((0, -D - 0.032, S + 0.007), (0.052, 0.035, 0.052), tie, 0.005, R("Y", 45))
     for a in [-1, 1]:
 
-        def cloth(p, ma, d=0.024):
+        def cloth(p, ma, d=0.012):
             panel([(a * x, y, z) for x, y, z in p], ma, (0, d, 0))
 
         cloth(
-            [
-                (0.098, 0.024, S + 0.139),
-                (0.18, 0.059, S + 0.156),
-                (0.183, -D * 0.82, S + 0.034),
-                (0.102, -D * 1.01, S + 0.015),
-            ],
+            [(0.098, 0.024, S + 0.139), (0.18, 0.059, S + 0.156),
+             (0.183, -D * 0.82, S + 0.034), (0.102, -D, S + 0.015)],
             edge,
         )
         cloth(
-            [
-                (0.095, -D * 0.97, S + 0.084),
-                (0.035, -D * 1.09, S + 0.018),
-                (0.071, -D * 1.11, S - 0.043),
-                (0.14, -D, S + 0.022),
-            ],
-            cream,
+            [(0.082, -D - 0.021, S + 0.073), (0.024, -D - 0.024, S + 0.023),
+             (0.055, -D - 0.028, S - 0.048), (0.085, -D - 0.023, S + 0.016)],
+            linen, 0.008,
         )
         cloth(
-            [
-                (0.112, -D * 1.01, S + 0.092),
-                (0.23, -D * 0.85, S + 0.043),
-                (0.154, -D * 1.06, S - 0.033),
-                (0.226, -D * 0.97, S - 0.045),
-                (-0.015, -D * 1.17, S - 0.283),
-            ],
+            [(0.12, -D - 0.022, S + 0.084), (0.23, -D * 0.83, S + 0.043),
+             (0.158, -D - 0.016, S - 0.033), (0.226, -D * 0.94, S - 0.045),
+             (0, -D - 0.043, S - 0.262)],
             edge,
         )
         for j in range(1 if not big else 2):
@@ -608,8 +638,8 @@ def torso(k, H, W, D, hip, S):
                 (a * W * 0.29, -dep - 0.006, hip + 0.172 - j * 0.076),
                 (0.016, 0.011, 0.016),
                 gold if not lady else pale,
-                9,
-                5,
+                8,
+                3,
             )
         if big:
             bar(
@@ -640,10 +670,10 @@ def torso(k, H, W, D, hip, S):
                 (0.207 + 0.029 * cos(i * 2.4), -D * 0.967, 0.0 + S - 0.074 + 0.03 * sin(i * 2.4)),
                 (0.033, 0.027, 0.03),
                 red if i % 2 else wine,
-                8,
-                4,
+                7,
+                3,
             )
-        oval((0.207, -D * 1.07, S - 0.074), (0.03, 0.023, 0.032), red)
+        oval((0.207, -D * 1.07, S - 0.074), (0.03, 0.023, 0.032), red, 8, 4)
         line(
             [
                 (-0.095, -dep - 0.013, hip + 0.171),
@@ -668,33 +698,47 @@ def torso(k, H, W, D, hip, S):
     )
     if not big:
         done()
-        part("Coat")
-        rows = []
-        for u in [0, 0.55, 1]:
-            row = []
-            for j in range(23):
-                a = (0.68 + u * 0.18) + (2 * pi - 2 * (0.68 + u * 0.18)) * j / 22
-                row.append(
-                    (
-                        (W * (waist + 0.146) + u * 0.143) * sin(a),
-                        -(dep + u * 0.126) * cos(a) + 0.124 * u,
-                        hip + 0.063 - u * (0.498 + 0.119 * (1 - cos(a))),
-                    )
-                )
-            rows.append(row)
-        vs = sum(rows, [])
-        fs = [(i, i + 1, i + 24, i + 23) for i in range(46) if i % 23 != 22]
-        for offset, ma in [(0, m), (-0.012, wine if lady else belt)]:
-            poly([(x * (1 + offset * 3), y + offset, z) for x, y, z in vs], fs, ma)
-        for j in [0, -1]:
-            line([r[j] for r in rows], 0.012, edge)
-        line(rows[-1], 0.01, edge)
-    done()
+        tails(hip, W * (waist + 0.032), dep + 0.008, m, wine if lady else belt, edge)
 
 
 def limb(A, B, r, m, stages):
     L = (B - A).length
     loft([(L * t, r * x, r * y) for t, x, y in stages], m, 10, 0.93, A, span(A, B))
+
+
+def joint(A, B, C, radius, upper, lower, first, second, fabric, cuff=None):
+    # A single continuous sleeve or trouser leg. Parallel transport keeps
+    # the ten sides lined up even when the elbow is bent in the rest pose.
+    start()
+    matrix = span(A, B)
+    bend = (B - A).rotation_difference(C - B)
+    rows = []
+    weights = []
+    for origin, axis, profiles, rot, bias in [
+        (A, B - A, first, matrix, 0),
+        (B, C - B, second, bend.to_matrix() @ matrix, 1),
+    ]:
+        for t, x, y in profiles:
+            rows.append([
+                origin + t * axis + rot @ V((radius * x * sp(cos(i * pi / 5), 0.93),
+                                            radius * y * sp(sin(i * pi / 5), 0.93), 0))
+                for i in range(10)
+            ])
+            weights.append(bias)
+    weights[len(first) - 1] = 0.5
+    rings(rows, fabric)
+    if cuff is not None:
+        materials.append(cuff)
+        for face in list(bm.faces)[10 * (len(first) - 1):-2]:
+            face.material_index = 1
+    obj = finish(upper + " to " + lower)
+    for name, bias in [(upper, 0), (lower, 1)]:
+        group = obj.vertex_groups.new(name=name)
+        for i, t in enumerate(weights):
+            weight = t if bias else 1 - t
+            if weight:
+                group.add(list(range(10 * i, 10 * (i + 1))), weight, "REPLACE")
+    pieces.append((None, obj))
 
 
 def actor(k, name):
@@ -719,7 +763,8 @@ def actor(k, name):
         "Head": ((0, 0, H - 0.159), (0, 0, H + 0.169), "Spine"),
     }
     if not big:
-        bones["Coat"] = ((0, 0.115, hip + 0.064), (0, 0.21, hip - 0.457), "Hips")
+        bones["Coat"] = ((0, 0, hip + 0.064), (0, 0, hip - 0.227), "Hips")
+        bones["CoatHem"] = ((0, 0, hip - 0.227), (0, 0, hip - 0.54), "Coat")
     holds = []
     for a in [-1, 1]:
         tag = ".L" if a == 1 else ".R"
@@ -731,34 +776,18 @@ def actor(k, name):
         bones["Shin" + tag] = (B, C, "Thigh" + tag)
         bones["Foot" + tag] = (C, T, "Shin" + tag)
         r = [0.126, 0.147, 0.111][k]
-        part("Thigh" + tag)
-        limb(
-            A,
-            B,
-            r,
-            trouser,
-            [(-0.116, 0.85, 0.86), (0.25, 1, 1.04), (0.8, 0.768, 0.78), (1.067, 0.69, 0.7)],
-        )
-        oval(B, (r * 0.714, r * 0.735, 0.086), trouser, 10, 5)
-        done()
-        part("Shin" + tag)
-        limb(
-            B,
-            C,
-            r,
-            glove if lady else trouser,
-            [
-                (0, 0.696, 0.714),
-                (0.29, 0.776, 0.78),
-                (0.74, 0.612, 0.672),
-                (0.812, 0.681, 0.716),
-                (0.922, 0.637, 0.715),
-                (1.042, 0.731, 0.741),
-            ],
+        joint(
+            A, B, C, r, "Thigh" + tag, "Shin" + tag,
+            [(-0.055, 0.66, 0.7), (0.29, 0.96, 0.98), (0.8, 0.768, 0.78),
+             (0.91, 0.71, 0.72), (1, 0.735, 0.75)],
+            [(0.115, 0.72, 0.73), (0.29, 0.776, 0.78), (0.74, 0.612, 0.672),
+             (0.812, 0.681, 0.716), (0.922, 0.68, 0.744), (0.995, 0.801, 0.829)],
+            trouser, glove if lady else None,
         )
         if lady:
+            part("Shin" + tag)
             limb(B, C, r, wine, [(0.04, 0.765, 0.776), (0.159, 0.79, 0.801)])
-        done()
+            done()
         part("Foot" + tag)
         for zz, f, ma in [(-0.13, 1.04, sole), (-0.105, 1.0, glove)]:
             loft(
@@ -768,8 +797,8 @@ def actor(k, name):
                     if ma == sole
                     else [
                         (zz + 0.065, 0.088 * f, 0.158, -0.062),
-                        (zz + 0.114, 0.081, 0.095),
-                        (zz + 0.163, 0.072, 0.073),
+                        (zz + 0.102, 0.072, 0.078),
+                        (zz + 0.163, 0.058, 0.06),
                     ]
                 ),
                 ma,
@@ -799,23 +828,15 @@ def actor(k, name):
         bones["Forearm" + tag] = (B, F, "Arm" + tag)
         bones["Hand" + tag] = (F, G + (G - F) * 0.78, "Forearm" + tag)
         r = [0.12, 0.139, 0.103][k]
-        part("Arm" + tag)
-        oval(A, (r, r, r * 1.011), suit, 12, 7)
-        limb(
-            A,
-            B,
-            r,
+        joint(
+            A, B, F, r, "Arm" + tag, "Forearm" + tag,
+            [(-0.33, 0.39, 0.39), (-0.24, 0.78, 0.78), (-0.10, 0.97, 0.97),
+             (0.08, 1, 1), (0.373, 1, 1), (0.77, 0.84, 0.85), (1, 0.88, 0.89)],
+            [(0.21, 0.83, 0.85), (0.36, 0.85, 0.86), (0.83, 0.68, 0.691), (0.93, 0.729, 0.73)],
             suit,
-            [
-                (0, 0.975, 1),
-                (0.373, 1, 1),
-                (0.828, 0.832, 0.853),
-                (0.91, 0.899, 0.875),
-                (1.024, 0.795, 0.804),
-            ],
         )
-        oval(B, (r * 0.828, r * 0.815, r * 0.79), suit, 10, 6)
         if not big:
+            part("Arm" + tag)
             bar(
                 (a * 0.159, -0.021, S + 0.036),
                 (a * (W + 0.036), -0.017, S + 0.05),
@@ -824,16 +845,9 @@ def actor(k, name):
                 [sand, teal, scarlet][k],
                 0.004,
             )
-            oval((a * (W + 0.004), -0.021, S + 0.061), (0.016, 0.016, 0.009), gold)
-        done()
+            oval((a * (W + 0.004), -0.021, S + 0.061), (0.016, 0.016, 0.009), gold, 8, 3)
+            done()
         part("Forearm" + tag)
-        limb(
-            B,
-            F,
-            r,
-            suit,
-            [(-0.062, 0.797, 0.826), (0.298, 0.859, 0.867), (0.83, 0.68, 0.691), (0.93, 0.729, 0.73)],
-        )
         limb(
             B,
             F,
@@ -844,14 +858,25 @@ def actor(k, name):
         limb(B, F, r, cream, [(0.912, 0.648, 0.655), (1.045, 0.646, 0.657)])
         done()
         part("Hand" + tag)
-        oval(G, (0.073, 0.072, 0.084), glove, 10, 6)
-        tube(F, G, 0.061, glove, 10)
-        for j in range(3):
-            oval(G + V((-a * 0.024, -0.042, 0.045 - j * 0.038)), (0.052, 0.046, 0.022), glove, 9, 4)
-        oval(G + V((-a * 0.053, -0.007, 0.037)), (0.038, 0.049, 0.038), glove, 8, 5)
-        done()
+        tube(F, G, 0.055, glove, 9)
         if k == 0:
-            holds.append((tag, G, R("Z", -90 + a * 42) @ R("Y", 44 if a == 1 else 12), int(a == 1)))
+            aim = R("Z", -90 + a * 42) @ R("Y", 44 if a == 1 else 12)
+            origin = G - aim @ V((-0.037, 0, -0.022))
+            holds.append((tag, origin, aim, int(a == 1)))
+            oval(origin + aim @ V((-0.059, a * 0.025, -0.023)), (0.054, 0.044, 0.059), glove, 9, 5, aim)
+            for j in range(3):
+                # Fingers curve under the trigger guard. The bevel leaves a
+                # shallow groove between them without a gap through the grip.
+                center = origin + aim @ V((-0.016 - j * 0.011, 0, -0.006 - j * 0.03))
+                box(center, (0.077, 0.11, 0.034), glove, 0.011, aim)
+            oval(origin + aim @ V((0.035, a * 0.023, 0.012)), (0.032, 0.023, 0.016), glove, 7, 4, aim)
+            oval(origin + aim @ V((-0.04, -a * 0.044, 0.012)), (0.053, 0.026, 0.023), glove, 8, 4, aim)
+        else:
+            oval(G, (0.073, 0.072, 0.084), glove, 9, 5)
+            for j in range(3):
+                oval(G + V((-a * 0.024, -0.042, 0.045 - j * 0.038)), (0.052, 0.046, 0.022), glove, 8, 4)
+            oval(G + V((-a * 0.053, -0.007, 0.037)), (0.038, 0.049, 0.038), glove, 8, 4)
+        done()
         if big and a == -1:
             holds.append((tag, G, R("Z", -12) @ R("Y", -6), 0))
         if lady and a == 1:
@@ -869,12 +894,25 @@ def actor(k, name):
         if p:
             b.parent = arm.data.edit_bones[p]
     bpy.ops.object.mode_set(mode="OBJECT")
-    # One skin with rigid weights, articulated like a carved figurine.
+    # The joint meshes already carry both groups. Pin the coat to the belt.
     bpy.ops.object.select_all(action="DESELECT")
     for key, o in pieces:
-        g = o.vertex_groups.new(name=key)
-        g.add(list(range(len(o.data.vertices))), 1, "REPLACE")
         o.select_set(True)
+        if key is None:
+            continue
+        g = o.vertex_groups.new(name=key)
+        if key == "Coat":
+            belt_group = o.vertex_groups.new(name="Spine")
+            hem = o.vertex_groups.new(name="CoatHem")
+            for v in o.data.vertices:
+                drop = hip + 0.088 - v.co.z
+                pin = max(0, min(1, 1 - drop / 0.124))
+                flex = max(0, min(1, (drop - 0.20) / 0.31))
+                g.add([v.index], max(0, 1 - pin - flex), "REPLACE")
+                belt_group.add([v.index], pin, "REPLACE")
+                hem.add([v.index], flex, "REPLACE")
+        else:
+            g.add(list(range(len(o.data.vertices))), 1, "REPLACE")
     bpy.context.view_layer.objects.active = pieces[0][1]
     bpy.ops.object.join()
     mesh = bpy.context.object
@@ -998,7 +1036,8 @@ def animate(arm, k):
             )
             pose("Head", -9 if run else -2 * s, 0, 6 * c if run else -5 * c)
             if k != 1:
-                pose("Coat", 40 + 4 * cos(2 * u) if run else 1.5 + 1.4 * c, 4 * s if run else 0, 0)
+                pose("Coat", 27 + 3 * cos(2 * u) if run else 0.5 + 0.5 * c, 2 * s if run else 0)
+                pose("CoatHem", 9 + 5 * sin(2 * u) if run else 0.7 * s, 3 * c if run else 0)
             for a, tag in [(-1, ".R"), (1, ".L")]:
                 t = u if a == 1 else u + pi
                 if run:

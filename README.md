@@ -115,7 +115,7 @@ Both tables in the Billiard Hall have four corner pockets and two side pockets. 
 
 `src/loose.js` simulates tabletop props in the ragdoll world. Shots use an approximate height band and a small radius around each prop. Props sleep once settled. `src/billiards.js` shares the cushion and pocket layout with the renderer and handles rolling and rebounds at each physics step. `src/glass.js` handles hard contacts and scatters 15 shards per bottle. It keeps the most recent 240 pieces and releases their physics bodies once they settle. `src/propview.js` draws them with shared instanced meshes.
 
-The original GLBs are read directly. At load time the renderer batches the skinned material groups with vertex colors. It blends idle and run, poses the arms for aiming, and substitutes the active prop. Static furniture is batched, and impact fragments and floor decals use capped instance pools.
+The original GLBs are read directly. At load time the renderer batches the skinned material groups with vertex colors. It blends idle and run, poses the arms for aiming, and substitutes the active prop. Rook’s wrists track the grips of both pistols through recoil. During play, a damped spring drives the coat hem from forward and sideways velocity in simulation time. The exported clips include their own coat animation for standalone playback. Static furniture is batched, and impact fragments and floor decals use capped instance pools.
 
 - `src/level.js` defines rooms, collision shapes, doorways and routes. `src/doors.js` computes the hinge positions and shared collision geometry. `src/sim.js` contains the 120 Hz gameplay simulation, including pathfinding, line of sight and finite projectiles.
 - `src/ragdolls.js` runs Rapier at 120 Hz of game time. Simplified colliders approximate the furniture, walls, swinging doors and floor. The hands and feet follow the lower limbs, and the coats follow the hips. Clothing and hat brims can occasionally clip. `src/hat.js` separates the hats from the existing skinned geometry in memory.
@@ -142,20 +142,20 @@ Each file in **models** is a separate glTF 2.0 binary with embedded materials. E
 
 | GLB | Contents | Triangles |
 | --- | --- | ---: |
-| Rook | Collector in a sand trench coat and fedora, two contrasting pistols | 9,104 |
-| Bruno | Boss in a pinstripe suit and bowler, drum-style prop | 10,652 |
-| Nell | Driver in a scarlet coat and feathered cloche, short double-barrel prop | 10,416 |
+| Rook | Collector in a sand trench coat and fedora, two contrasting pistols | 7,200 |
+| Bruno | Boss in a pinstripe suit and bowler, drum-style prop | 8,380 |
+| Nell | Driver in a scarlet coat and feathered cloche, short double-barrel prop | 8,460 |
 | Regent | Green enclosed sedan with a trunk | 25,376 |
 | Lark | Red two-seat roadster with a deck spare | 27,056 |
 | Pearl, Onyx | Light and dark pistol variants | 856 each |
 | Orchestra | Walnut and blue-steel drum silhouette | 2,256 |
 | Duet | Gold-trimmed double-barrel silhouette | 1,012 |
 
-Each character has a 15-bone articulated rig with rigid vertex weights. Rook and Nell have an additional coat bone. The two clips use names such as **Nell_Idle** and **Nell_Run**. Each car has four separate wheels with hub-centered origins, ready for independent transforms. The cars have no driving physics. Materials use solid colors, metallic values and roughness. No texture files or add-ons are required to view the assets.
+Triangle counts include the carried weapons. Each character uses a 15-bone rig with blended weights at the knees and elbows. Rook and Nell have two extra bones, **Coat** and **CoatHem**. The waist stays attached to the belt while the lower panels bend. The two clips use names such as **Nell_Idle** and **Nell_Run**. Each car has four separate wheels with hub-centered origins, ready for independent transforms. The cars have no driving physics. Materials use solid colors, metallic values and roughness. No texture files or add-ons are required to view the assets.
 
 ## Scope and checks
 
-These are prototype assets. Extreme poses may cause rigid clothing or hands to intersect. The GLBs contain decorative props and locomotion clips. The game handles collision, aiming, hits and damage at runtime. All nine binaries were reimported into clean Blender scenes. The checks cover rig counts, animation changes, loop closure and separate wheel meshes.
+These are prototype assets. Extreme poses may still cause clothing or hands to intersect. The GLBs contain decorative props and locomotion clips. The game handles collision, aiming, hits and damage at runtime. All nine binaries were reimported into clean Blender scenes. The checks cover rig counts, animation changes, loop closure, coat clearance against the legs in every idle and run frame, and separate wheel meshes.
 
 ## Optional rebuild
 

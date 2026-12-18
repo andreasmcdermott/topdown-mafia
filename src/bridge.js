@@ -253,8 +253,8 @@ export function rider(parent, name) {
   rig.base.scale.setScalar(0.86)
   parent.add(rig.base)
   // All the legs and the hanging coat tails are below the door line.
-  // Exclude their rigid faces from this instance's draw, keeping the original
-  // standing mesh and animation tracks intact for the on-foot levels.
+  // Drop whole triangles at the weighted belt seam. Keep the standing
+  // geometry and tracks intact for the on-foot levels.
   rig.body.traverse((mesh) => {
     if (!mesh.isSkinnedMesh) return
     const { geometry, skeleton } = mesh
@@ -263,7 +263,13 @@ export function rider(parent, name) {
     const indices = geometry.index?.array ?? Array.from({ length: skinIndex.count }, (_, i) => i)
     const torso = new T.BufferGeometry()
     for (const [key, attr] of Object.entries(geometry.attributes)) torso.setAttribute(key, attr)
-    torso.setIndex(Array.from(indices).filter((i) => !hidden[skinIndex.getX(i)]))
+    const visible = []
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i], b = indices[i + 1], c = indices[i + 2]
+      if (hidden[skinIndex.getX(a)] || hidden[skinIndex.getX(b)] || hidden[skinIndex.getX(c)]) continue
+      visible.push(a, b, c)
+    }
+    torso.setIndex(visible)
     mesh.geometry = torso
   })
   const tilt = new T.Quaternion()

@@ -109,6 +109,54 @@ function pointJoint(bone, next, goal) {
   bone.quaternion.premultiply(q)
   bone.updateWorldMatrix(false, true)
 }
+// Use the authored pistol attachment as a socket. In play the gun leads the
+// hand, so solve the two arm segments back from the wrist to the shoulder.
+function aimPistol(arm, forearm, hand, gun, elbow) {
+  const socket = hand.children[0]
+  const orientation = gun.getWorldQuaternion(new T.Quaternion())
+    .multiply(rot.copy(socket.quaternion).invert())
+  const scale = hand.getWorldScale(tmp).x
+  const wrist = gun.getWorldPosition(new T.Vector3())
+    .addScaledVector(tmp.copy(socket.position).applyQuaternion(orientation), -scale)
+  const shoulder = arm.getWorldPosition(new T.Vector3())
+  const axis = tmp.subVectors(wrist, shoulder)
+  const upper = forearm.position.length() * scale
+  const lower = hand.position.length() * scale
+  const length = T.MathUtils.clamp(axis.length(), Math.abs(upper - lower) + 1e-5, upper + lower)
+  const along = (upper * upper - lower * lower + length * length) / (2 * length)
+  axis.normalize()
+  elbow.sub(shoulder).projectOnPlane(axis).setLength(Math.sqrt(Math.max(0, upper * upper - along * along)))
+  elbow.add(shoulder).addScaledVector(axis, along)
+  pointJoint(arm, forearm, elbow)
+  pointJoint(forearm, hand, wrist)
+  hand.quaternion.copy(forearm.getWorldQuaternion(rot).invert()).multiply(orientation)
+}
+
+// The upper panel follows the animated stride. The lower panel trails actual
+// movement, including strafing and interrupted dodges, in the actor's frame.
+function coatMotion(hem) {
+  const angle = new T.Vector2()
+  const velocity = new T.Vector2()
+  const target = new T.Vector2()
+  return (actor, yaw, dt) => {
+    const { vx = 0, vy = 0 } = actor
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    const forward = vx * s + vy * c
+    const lateral = vx * c - vy * s
+    target.set(T.MathUtils.clamp(forward * 0.047, -0.11, 0.55), T.MathUtils.clamp(lateral * 0.055, -0.38, 0.38))
+    // Damped angular spring. Substep in simulation time for slow motion and
+    // low frame rates. A zero-time pose must leave both state variables alone.
+    const steps = Math.ceil(dt * 120)
+    for (let i = 0; i < steps; i++) {
+      const h = dt / steps
+      velocity.addScaledVector(target, 225 * h).addScaledVector(angle, -225 * h)
+      velocity.multiplyScalar(1 / (1 + 18 * h))
+      angle.addScaledVector(velocity, h)
+    }
+    hem.rotation.set(angle.x, 0, angle.y)
+  }
+}
+
 export function person(name, playing = true) {
   const body = model(name),
     base = new T.Group(),
@@ -121,6 +169,7 @@ export function person(name, playing = true) {
     if (o.isBone) bones[o.name.replace(/[^a-zA-Z]/g, '')] = o
     if (playing && o.isMesh && !o.isSkinnedMesh && o.name !== 'LooseHat') o.visible = false
   })
+  const swingHem = playing && bones.CoatHem && coatMotion(bones.CoatHem)
   const mix = new T.AnimationMixer(body)
   const actions = store[name].animations
   const idle = mix.clipAction(actions.find((a) => a.name.endsWith('Idle'))).play()
@@ -150,6 +199,7 @@ export function person(name, playing = true) {
     idle.weight = 1 - walk
     run.timeScale = 0.58 + a.speed * 0.13
     mix.update(dt)
+    swingHem?.(a, base.rotation.y, dt)
     pivot.rotation.y = 0
     pivot.rotation.x = a.stun ? 0.22 + 0.055 * Math.sin(a.stun * 9) : 0
     pivot.rotation.z = a.stun ? 0.1 * Math.sin(a.stun * 6) : 0
@@ -211,8 +261,12 @@ export function person(name, playing = true) {
     base.updateWorldMatrix(true, true)
     for (const s of ['L', 'R']) {
       const k = s === 'R' ? -1 : 1
-      const recoil = twins && k === a.side ? a.flash * 1.8 : back
       const elbow = hands.localToWorld(new T.Vector3(k * (twins ? 0.325 : 0.263), height - 0.105, 0.221))
+      if (twins && name === 'Rook') {
+        aimPistol(bones['Arm' + s], bones['Forearm' + s], bones['Hand' + s], weapon.children[k === -1 ? 0 : 1], elbow)
+        continue
+      }
+      const recoil = twins && k === a.side ? a.flash * 1.8 : back
       const grip = hands.localToWorld(
         new T.Vector3(
           twins ? pistol.offset * k : k === -1 ? -0.122 : 0.008,
