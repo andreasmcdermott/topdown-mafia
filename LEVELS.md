@@ -4,6 +4,10 @@ Select **Choose level** on the title, pause or results screen. Selecting a chapt
 
 ## 01 · The Marlowe
 
+[Watch the lounge doors swing open and Nell take cover during a reload](previews/Doors.mp4)
+
+Walk into the doors or shoot them open. Shooting the wood alerts the other side. An open doorway lets nearby rooms hear gunfire, but the sound stops after one room. Guards investigate noises and search your last known position before returning to their posts. The second clip stages Nell in the lobby to show how she uses a pillar while reloading.
+
 Clear 24 guards in 13 rooms. Start with Pearl & Onyx in the lobby. Go north to the lounge or east into the billiard hall. Try the two routes on the same difficulty to compare the pressure on ammunition and bullet time.
 
 ## 02 · River Run
@@ -25,7 +29,7 @@ Ride shotgun in the red Lark for a 264-metre crossing. The driver keeps pace. Si
 
 Clear 17 guards across seven rooms at Pier 7. From Receiving, head northeast onto the loading floor for long sight lines, or southeast through the lockers for close quarters. The door from the time office to the loading floor lets you flank the crew. Both routes reach the scales, with exits to dispatch and the bonded stores.
 
-The strapped parcels are low enough to shoot and vault over. Tall wooden crates break under fire. Metal lockers block shots. The hotel controls, weapon drops, visibility and room-local hearing rules apply here.
+The strapped parcels are low enough to shoot and vault over. Tall wooden crates break under fire. Metal lockers block shots. The hotel controls, weapon drops, visibility and door and hearing rules apply here.
 
 ## 04 · The Getaway
 

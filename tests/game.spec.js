@@ -389,7 +389,8 @@ test('results show a miss and a hit, then clear the stats for a fresh game', asy
   await page.mouse.click(588, 840)
   await expect(page.locator('#ammo span')).toHaveText('15')
   await page.waitForTimeout(820)
-  await page.mouse.click(588, 300)
+  // Lead Vince as he moves to his right during the warning.
+  await page.mouse.click(626, 300)
   await expect(page.locator('#tally')).toHaveText('1 / 1')
   await page.keyboard.up('Shift')
   await expect(page.getByText('All clear')).toBeVisible()

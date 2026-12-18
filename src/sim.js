@@ -1,10 +1,5 @@
-import {
-  lowFurniture,
-  combatHeight,
-  marlowe,
-  gap,
-  rect,
-} from './level.js'
+import { lowFurniture, combatHeight, marlowe } from './level.js'
+import { aroundLeaf, doorway, shootDoor, swingDoors } from './doors.js'
 
 export const weapons = {
   Twins: { name: 'Pearl & Onyx', capacity: 16, interval: 0.176, speed: 31, count: 1, impact: 1 },
@@ -17,7 +12,16 @@ export const weapons = {
     count: 1,
     impact: 1.45,
   },
-  Duet: { name: 'Duet', capacity: 2, reload: 1.75, interval: 0.54, speed: 29, count: 7, spread: 0.21, impact: 2.4 },
+  Duet: {
+    name: 'Duet',
+    capacity: 2,
+    reload: 1.75,
+    interval: 0.54,
+    speed: 29,
+    count: 7,
+    spread: 0.21,
+    impact: 2.4,
+  },
   Revolver: { name: 'Revolver', capacity: 6, reload: 2.1, interval: 0.36, speed: 36, count: 1, impact: 1.65 },
   Bat: { name: 'Baseball bat', capacity: null, interval: 0.54, reach: 1.55, halfArc: 0.92, impact: 1.75 },
 }
@@ -52,6 +56,14 @@ const dodgeDistance = 2.7
 const radius = 0.36
 // Earliest contact on a finite segment. Shared by eyesight, path smoothing and shots.
 export function hitBox(a, b, r, pad = 0) {
+  if (r.rotated) {
+    const { x, y, cos, sin } = r
+    const local = (p) => ({
+      x: (p.x - x) * cos + (p.y - y) * sin,
+      y: (p.y - y) * cos - (p.x - x) * sin,
+    })
+    return hitBox(local(a), local(b), { x: 0, y: 0, w: r.w, h: r.h }, pad)
+  }
   let lo = 0,
     hi = 1
   for (const axis of ['x', 'y']) {
@@ -200,6 +212,11 @@ function move(a, dx, dy, blocks) {
       other = alongX ? 'y' : 'x'
     let next = a[key] + d
     for (const r of blocks) {
+      if (r.rotated) {
+        const t = hitBox(a, { ...copy(a), [key]: next }, r, radius)
+        if (t > 0 && t <= 1) next = a[key] + (next - a[key]) * t
+        continue
+      }
       const side = (alongX ? r.h : r.w) / 2 + radius
       if (Math.abs(a[other] - r[other]) >= side - 1e-7) continue
       const limit = r[key] - Math.sign(d) * ((alongX ? r.w : r.h) / 2 + radius)
@@ -245,7 +262,8 @@ export class Run {
       dt -= spent * (1 - SLOW_RATE)
     } else {
       this.slowRemaining += (dt * this.difficulty.bulletTime) / RECHARGE_SECONDS
-      if (this.slowRemaining > this.difficulty.bulletTime - 1e-9) this.slowRemaining = this.difficulty.bulletTime
+      if (this.slowRemaining > this.difficulty.bulletTime - 1e-9)
+        this.slowRemaining = this.difficulty.bulletTime
     }
     this.slow = !!input.slow && !this.slowExhausted
     this.time += dt
@@ -288,11 +306,14 @@ export class Game extends Run {
         nav: [],
         repath: 0,
         scanDir: 0,
+        flank: i % 2 ? 1 : -1,
+        refuge: null,
       }
     })
     this.actors = [this.player, ...this.enemies]
     this.solid = [...walls(), ...furniture()]
-    this.doors = portals.map(([x, y, axis]) => ({ x, y, v: axis === 'v', open: 0, hold: 0 }))
+    this.doors = portals.map((portal, i) => doorway(portal, i, map.roomAt))
+    this.panels = this.doors.flatMap((d) => d.panels)
     this.throws = []
     this.drops = []
     this.near = null
@@ -308,28 +329,8 @@ export class Game extends Run {
     this.events.push({ type, ...copy(pos), ...extra })
   }
   updateDoors(dt) {
-    const panels = []
-    for (const d of this.doors) {
-      const close = this.actors.some(
-        (a) =>
-          a.alive &&
-          Math.abs(d.v ? a.x - d.x : a.y - d.y) < 1.55 &&
-          Math.abs(d.v ? a.y - d.y : a.x - d.x) < 1.56,
-      )
-      if (close) {
-        if (d.hold <= 0 && d.open === 0) this.emit('door', d)
-        d.hold = 0.78
-      } else d.hold -= dt
-      d.open = clamp(d.open + (d.hold > 0 ? 5 : -2.4) * dt, 0, 1)
-      if (d.open === 1) continue
-      const len = gap * (1 - d.open) * 0.5,
-        off = (gap - len) * 0.5
-      for (const s of [-1, 1])
-        panels.push(
-          d.v ? rect(d.x, d.y + off * s, 0.21, len, 'door') : rect(d.x + off * s, d.y, len, 0.21, 'door'),
-        )
-    }
-    this.blocks = this.solid.concat(panels)
+    swingDoors(this, dt)
+    this.blocks = this.solid.concat(this.panels)
     this.cover = this.blocks.filter((r) => r.tall)
   }
   clear(a, b, nav = false) {
@@ -340,7 +341,7 @@ export class Game extends Run {
   rebuild() {
     const { roomAt, bounds } = this.map
     // Visibility graph around expanded furniture corners. Doorways are passable
-    // for planning, but solid for movement and vision until the panels slide.
+    // for planning, but solid for movement and vision until the leaves swing clear.
     const nodes = []
     const add = (p) => {
       if (
@@ -419,8 +420,16 @@ export class Game extends Run {
     e.burst = 0
   }
   sound(pos, source) {
+    const room = this.map.roomAt(pos)
+    this.alertRoom(room, pos, source)
+    for (const door of this.doors) {
+      if (door.open < 0.45 || !door.rooms.includes(room)) continue
+      const [a, b] = door.rooms
+      this.alertRoom(room === a ? b : a, pos, source)
+    }
+  }
+  alertRoom(room, pos, source) {
     const { roomAt } = this.map
-    const room = roomAt(pos)
     for (const e of this.enemies) {
       if (!e.alive || e.stun > 0 || e === source || e.seen || roomAt(e) !== room) continue
       if (e.state === 'patrol') this.emit('heard', e)
@@ -438,6 +447,91 @@ export class Game extends Run {
       this.clear(e, p)
     )
   }
+  // Try short runs into the shadow of solid cover, preferring a direct
+  // sprint. Check the whole route so a desk or a closed door can't trap us.
+  findCover(e) {
+    const { roomAt } = this.map
+    const room = roomAt(e)
+    const budget = Math.min(5, (e.reload - 0.35) * 3.5)
+    const candidates = []
+    for (let r = 0.6; r <= budget; r += 0.45) {
+      for (let i = 0; i < 24; i++) {
+        const a = (i * Math.PI) / 12
+        const p = { x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r }
+        if (roomAt(p) !== room || dist(p, e.goal) < 1.6) continue
+        if (!this.solid.some((b) => b.tall && hitBox(e.goal, p, b, -0.12) <= 1)) continue
+        if (this.blocks.some((b) => hitBox(p, p, b, radius + 0.04) <= 1)) continue
+        if (this.enemies.some((other) => other !== e && other.alive && dist(other.refuge || other, p) < 0.85))
+          continue
+        if (!this.blocks.some((b) => hitBox(e, p, b, radius - 0.001) <= 1)) return p
+        candidates.push(p)
+      }
+    }
+    // A single corner is often enough to get behind a stack of crates.
+    for (const node of this.nodes) {
+      const left = budget - dist(e, node)
+      if (left <= 0 || roomAt(node) !== room || !this.clear(e, node, true)) continue
+      for (const p of candidates) {
+        if (dist(node, p) < left && this.clear(node, p, true)) return p
+      }
+    }
+    return null
+  }
+  reposition(e, dt, blocked = false) {
+    const range = dist(e, e.goal)
+    const toward = angle(e, e.goal)
+    const preferred = e.gun === 'Duet' ? 3.5 : 5.5
+    const turn = blocked ? Math.PI / 2 : range > preferred + 1 ? 0.38 : range < 2.5 ? 2.4 : 1.38
+    // Try the other side if a wall or another guard cuts off the first step.
+    for (const offset of [turn, -turn, Math.PI / 2, -Math.PI / 2]) {
+      const heading = toward + e.flank * offset
+      const dx = Math.cos(heading),
+        dy = Math.sin(heading)
+      const next = { x: e.x + dx * 0.22, y: e.y + dy * 0.22 }
+      if (this.blocks.some((b) => hitBox(e, next, b, radius - 0.001) <= 1) || !this.clear(next, e.goal))
+        continue
+      if (this.enemies.some((a) => a !== e && a.alive && dist(a, next) < 0.8 && dist(a, next) < dist(a, e)))
+        continue
+      if (offset < 0) e.flank *= -1
+      const step = dt * (blocked ? 2.2 : 1.35)
+      e.speed = move(e, dx * step, dy * step, this.blocks) / dt
+      return
+    }
+  }
+  takeCover(e, dt, visible) {
+    e.speed = 0
+    if (visible) e.goal = copy(this.player)
+    e.seen = visible
+    if (e.state !== 'reload' || (e.refuge && this.clear(e.goal, e.refuge))) {
+      e.refuge = this.findCover(e)
+      e.state = 'reload'
+      e.repath = 0
+    }
+    if (e.refuge) {
+      if (dist(e, e.refuge) > 0.08) this.navigate(e, e.refuge, dt, 3.5, true)
+    } else if (visible) this.reposition(e, dt)
+    e.yaw += clamp(wrap(angle(e, e.goal) - e.yaw), -5 * dt, 5 * dt)
+  }
+  // A door can swing shut while a guard is following a noise or last sighting.
+  // Fire at the wood only with a clear lane. Never aim at an unseen player.
+  breach(e) {
+    if (!e.gun || e.gun === 'Bat' || e.cool || e.delay) return
+    const here = this.map.roomAt(e),
+      there = this.map.roomAt(e.goal)
+    if (here === there) return
+    for (const d of this.doors) {
+      if (d.open || d.hold || !d.rooms.includes(here) || !d.rooms.includes(there)) continue
+      const range = dist(e, d)
+      if (range < 1.7 || range > 5 || Math.abs(wrap(angle(e, d) - e.yaw)) > 0.14) continue
+      if (this.cover.some((b) => !d.panels.includes(b) && hitBox(e, d, b) <= 1)) continue
+      if (this.enemies.some((a) => a !== e && a.alive && hitCircle(e, d, a) <= 1)) continue
+      this.fire(e, angle(e, d), d)
+      // Let the first round reach the latch before considering a second shot.
+      e.delay = 0.42
+      e.burst = 0
+      return
+    }
+  }
   ai(e, dt) {
     const p = this.player
     if (e.stun > 0) {
@@ -454,11 +548,15 @@ export class Game extends Run {
       if (previous > open && e.reload <= open) this.emit('reload', e, { gun: e.gun, yaw: e.yaw })
       if (!e.reload) {
         e.ammo = weapons[e.gun].capacity
+        e.refuge = null
+        if (e.goal) this.investigate(e, e.goal)
         this.emit('ready', e)
       }
     }
     e.delay = Math.max(0, e.delay - dt)
-    if (this.canSee(e)) {
+    const visible = this.canSee(e)
+    if (e.reload && (visible || e.goal)) return this.takeCover(e, dt, visible)
+    if (visible) {
       if (!e.seen) {
         this.emit('alert', e, { id: e.id })
         e.repath = 0
@@ -482,7 +580,14 @@ export class Game extends Run {
         return
       }
       e.repath = 0
-      if (e.reload) return
+      // Don't fire through a squadmate. Step out of line, then telegraph
+      // the shot again. Plant both feet for the final lock and the Tommy burst.
+      const blocked = this.enemies.some((a) => a !== e && a.alive && hitCircle(e, p, a) <= 1)
+      if (blocked) {
+        e.aim = e.burst = 0
+        return this.reposition(e, dt, true)
+      }
+      if (!e.burst && e.aim < 0.71) this.reposition(e, dt)
       if (e.burst) {
         // Sweep across the room with a lagging centre so a dodge can beat the stream.
         e.tracking += clamp(wrap(target - e.tracking), -0.92 * dt, 0.92 * dt)
@@ -502,19 +607,6 @@ export class Game extends Run {
       e.seen = false
       this.investigate(e, e.goal)
     }
-    // Armed sentries look toward a disturbance without leaving their posts.
-    if (e.postYaw != null && e.gun) {
-      if (e.state === 'investigate') {
-        e.state = 'search'
-        e.search = 2.5
-        e.scanDir = angle(e, e.goal)
-      }
-      if (e.state === 'search' && (e.search -= dt) <= 0) e.state = 'patrol'
-      const facing = e.state === 'search' ? e.scanDir : e.postYaw
-      e.yaw += clamp(wrap(facing - e.yaw), -4 * dt, 4 * dt)
-      e.speed = 0
-      return
-    }
     if (e.state === 'search') {
       e.search -= dt
       e.speed = 0
@@ -527,8 +619,10 @@ export class Game extends Run {
     }
     const patrol = e.state === 'patrol',
       goal = patrol ? e.path[e.leg] : e.goal
-    if (dist(e, goal) < 0.21) {
-      if (patrol) e.leg = (e.leg + 1) % e.path.length
+    const posted = patrol && e.postYaw != null
+    if (dist(e, goal) < (posted ? 0.025 : 0.21)) {
+      if (posted) e.yaw += clamp(wrap(e.postYaw - e.yaw), -4 * dt, 4 * dt)
+      else if (patrol) e.leg = (e.leg + 1) % e.path.length
       else {
         e.state = 'search'
         e.search = 2.5
@@ -538,6 +632,7 @@ export class Game extends Run {
       e.speed = 0
       return
     }
+    if (!patrol) this.breach(e)
     this.navigate(e, goal, dt, patrol ? 1.3 : 2.64)
   }
   navigate(e, goal, dt, pace, pursuing = false) {
@@ -547,7 +642,16 @@ export class Game extends Run {
       e.repath = pursuing ? 0.25 : 1.15
     }
     while (e.nav.length > 1 && dist(e, e.nav[0]) < 0.052) e.nav.shift()
-    const heading = angle(e, e.nav[0])
+    let next = e.nav[0]
+    for (const d of this.doors) {
+      if (d.open !== 1 || dist(e, d) > 2.5) continue
+      const leaf = d.panels.find((b) => hitBox(e, next, b, radius - 0.001) <= 1)
+      if (!leaf) continue
+      const corner = aroundLeaf(d, leaf, e, radius)
+      if (this.clear(e, corner, true)) next = corner
+      break
+    }
+    const heading = angle(e, next)
     if (!pursuing) e.yaw += clamp(wrap(heading - e.yaw), -dt * 4, dt * 4)
     const speed = pace * dt
     e.speed = move(e, Math.cos(heading) * speed, Math.sin(heading) * speed, this.blocks) / dt
@@ -712,7 +816,10 @@ export class Game extends Run {
   // Both projectiles stop at the first contact, including a moving door panel.
   trace(s, dt) {
     s.age += dt
-    return this.traceTo(s, { x: s.x + Math.cos(s.dir) * s.speed * dt, y: s.y + Math.sin(s.dir) * s.speed * dt })
+    return this.traceTo(s, {
+      x: s.x + Math.cos(s.dir) * s.speed * dt,
+      y: s.y + Math.sin(s.dir) * s.speed * dt,
+    })
   }
   traceTo(s, end) {
     let best = Infinity,
@@ -747,6 +854,7 @@ export class Game extends Run {
     if (!hit && s.age < THROW_SECONDS) return true
     if (hit && !hit.kind) {
       if (dist(hit, s.landing) > 0.8) s.landing = copy(hit)
+      hit.refuge = null
       hit.seen = false
       hit.swing = null
       hit.speed = hit.aim = hit.delay = hit.burst = hit.flash = 0
@@ -770,8 +878,14 @@ export class Game extends Run {
   }
   hitShot(s, hit) {
     if (hit.kind) {
+      if (hit.kind === 'door') shootDoor(this, hit, s)
       this.emit('impact', s, {
-        dir: s.dir, height: shotHeight(s), kind: hit.kind, centerX: hit.x, centerY: hit.y, vertical: hit.w < hit.h,
+        dir: s.dir,
+        height: shotHeight(s),
+        kind: hit.kind,
+        centerX: hit.x,
+        centerY: hit.y,
+        vertical: hit.w < hit.h,
       })
       if (--hit.hp === 0) {
         this.emit('smash', hit, { kind: hit.kind })

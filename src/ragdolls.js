@@ -1,6 +1,7 @@
 import R from '@dimforge/rapier3d-compat'
 import { Vector3, Quaternion } from 'three'
 import { gap, sceneryHeights } from './level.js'
+import { thickness } from './doors.js'
 import { LooseProps } from './loose.js'
 import { STEP } from './sim.js'
 
@@ -29,9 +30,9 @@ function scenery(world, game) {
     if (r.kind === 'sofa') box(r.x, r.y + r.back * 0.4, r.w, 0.28, 1.02)
   }
   for (const door of game.doors)
-    for (const sign of [-1, 1]) {
-      const panel = box(door.x, door.y, door.v ? 0.21 : gap / 2, door.v ? gap / 2 : 0.21, sceneryHeights.door)
-      doors.push({ door, panel, sign, open: -1 })
+    for (const leaf of door.panels) {
+      const panel = box(leaf.x, leaf.y, gap / 2, thickness, sceneryHeights.door)
+      doors.push({ leaf, panel })
     }
   return {
     remove(x, y) {
@@ -42,11 +43,11 @@ function scenery(world, game) {
     },
     sync() {
       for (const item of doors) {
-        const { door, panel, sign } = item
-        if (door.open === item.open) continue
-        item.open = door.open
-        const shift = sign * gap * 0.25 * (1 + door.open)
-        panel.setTranslation({ x: door.x + (door.v ? 0 : shift), y: 1.6, z: door.y + (door.v ? shift : 0) })
+        const { leaf, panel } = item
+        if (leaf.angle === item.angle) continue
+        item.angle = leaf.angle
+        panel.setTranslation({ x: leaf.x, y: sceneryHeights.door / 2, z: leaf.y })
+        panel.setRotation(new Q().setFromAxisAngle(up, -leaf.angle))
       }
     },
   }

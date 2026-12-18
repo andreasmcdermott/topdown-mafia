@@ -90,7 +90,7 @@ test('closed doors, walls and rear field mask the player while a card table does
   put(p, 6, 4)
   assert.ok(g.canSee(e))
 })
-test('only guards in the same room hear a shot, even with every door open', () => {
+test('gunfire travels through open doors but never more than one room', () => {
   const g = new Game()
   for (const door of g.doors) door.open = 1
   g.updateDoors(0)
@@ -99,7 +99,7 @@ test('only guards in the same room hear a shot, even with every door open', () =
     for (const e of g.enemies) e.state = 'patrol'
     g.sound(from, g.player)
     for (const e of g.enemies) {
-      const heard = roomAt(e) === i
+      const heard = roomAt(e) === i || g.doors.some((d) => d.rooms.includes(i) && d.rooms.includes(roomAt(e)))
       assert.equal(e.state, heard ? 'investigate' : 'patrol')
       if (heard) assert.deepEqual(e.goal, from)
     }
@@ -244,7 +244,7 @@ test('partial charges can be saved and spent without a full refill', () => {
   const before = g.time
   g.tick({ slow: true })
   // Only a third of a tick was available, so the rest runs at normal speed.
-  assert.ok(Math.abs(g.time - before - STEP * (0.27 + 2) / 3) < 1e-8)
+  assert.ok(Math.abs(g.time - before - (STEP * (0.27 + 2)) / 3) < 1e-8)
   assert.equal(g.slowRemaining, 0)
   advance(g, 10)
   assert.equal(g.slowRemaining, 2)
@@ -392,7 +392,7 @@ test('a throw across a table interrupts the first guard, preserves ammo and ends
   assert.equal(e.state, 'attack')
   assert.ok(e.aim > 0)
   const rounds = e.ammo
-  g.tick({ throw: true, fire: true })
+  g.tick({ throw: true, fire: true, yaw: Math.atan2(e.y - p.y, e.x - p.x) })
   assert.equal(g.throws.length, 1)
   assert.equal(p.gun, null)
   advance(g, 0.27, { fire: true, throw: true })
@@ -598,7 +598,7 @@ test('an empty throw can be exchanged for a loaded weapon and the stolen weapon 
   assert.equal(e.gun, null)
 })
 
-test('posted guards turn to local sounds, return to facing and engage without moving', () => {
+test('posted guards investigate, return to their posts and maneuver when they spot Rook', () => {
   for (const i of [3, 6]) {
     const g = new Game(),
       e = g.enemies[i],
@@ -607,16 +607,16 @@ test('posted guards turn to local sounds, return to facing and engage without mo
     g.sound({ x: e.x + 2, y: e.y }, g.player)
     advance(g, 1)
     assert.equal(e.state, 'search')
-    assert.ok(Math.abs(e.yaw) < 0.001)
-    assert.equal(dist(e, post), 0)
-    advance(g, 3)
+    assert.ok(dist(e, post) > 1.7)
+    advance(g, 6)
+    assert.ok(dist(e, post) < 0.025)
     assert.equal(e.state, 'patrol')
-    assert.ok(Math.abs(e.yaw - e.postYaw) < 0.001)
+    assert.ok(Math.cos(e.yaw - e.postYaw) > 0.999999)
     put(g.player, e.x, 6)
     advance(g, 0.95)
     assert.equal(e.state, 'attack')
     assert.ok(g.events.some((event) => event.type === 'fire'))
-    assert.equal(dist(e, post), 0)
+    assert.ok(dist(e, post) > 0.3)
   }
 })
 
@@ -719,10 +719,14 @@ test('Nell empties the Duet, pauses to reload, then aims again while the player 
   advance(g, 0.5, { slow: true })
   assert.ok(Math.abs(remaining - e.reload - 0.135) < 0.001)
   advance(g, e.reload + 0.1)
-  assert.deepEqual(g.events.filter((event) => event.type === 'reload').map((event) => event.gun), ['Duet'])
+  assert.deepEqual(
+    g.events.filter((event) => event.type === 'reload').map((event) => event.gun),
+    ['Duet'],
+  )
   assert.equal(e.ammo, 2)
   assert.equal(shots().length, 2)
-  advance(g, 2.1)
+  // Allow time to leave cover and reacquire the target.
+  advance(g, 2.55)
   assert.equal(shots().length, 4)
   assert.ok(e.reload > 0)
   g.kill(e, 0)
@@ -767,7 +771,9 @@ test('a stun pauses a reload and stealing cancels it without granting fresh roun
   advance(g, 2.1)
   const timer = e.reload
   assert.ok(timer > 0)
-  g.tick({ throw: true, yaw: -Math.PI / 2 })
+  const p = g.player
+  const lead = dist(p, e) / 16
+  g.tick({ throw: true, yaw: Math.atan2(e.y + lead * e.vy - p.y, e.x + lead * e.vx - p.x) })
   advance(g, 0.45)
   assert.ok(e.stun > 0)
   const paused = e.reload
@@ -962,4 +968,143 @@ test('changing difficulty preserves the fraction of bullet time already spent', 
   assert.ok(Math.abs(game.slowRemaining - 0.75) < 1e-8)
   game.setDifficulty('Hard')
   assert.ok(Math.abs(game.slowRemaining - 0.5) < 1e-8)
+})
+
+test('a door shot pivots the pair away, exposes the middle and leaves the panels solid', () => {
+  for (const index of [2, 4]) {
+    const g = new Game(),
+      d = g.doors[index]
+    const at = (depth, along = 0) => ({ x: d.x + (d.v ? depth : along), y: d.y + (d.v ? along : depth) })
+    g.actors = [g.player]
+    g.enemies = []
+    for (const side of [-1, 1]) {
+      const start = at(side * 2.4),
+        end = at(-side * 2.4)
+      Object.assign(g.player, start)
+      const shot = {
+        ...start,
+        age: 0,
+        speed: 32,
+        owner: g.player,
+        dir: Math.atan2(end.y - start.y, end.x - start.x),
+      }
+      assert.equal(g.shot(shot, 0.15), false)
+      assert.ok(dist(shot, d) < 0.11)
+      assert.ok(!g.clear(start, end))
+      advance(g, 0.05)
+      const leaf = d.panels[0]
+      assert.ok(leaf.rotated)
+      assert.ok(Math.abs(dist(at(0, -1.2), leaf) - 0.6) < 1e-6)
+      assert.ok(!g.clear(start, leaf))
+      advance(g, 0.14)
+      assert.equal(d.direction, -side)
+      assert.equal(d.open, 1)
+      assert.ok(g.clear(start, end))
+      assert.ok(!g.clear(at(-side * 0.6), at(-side * 0.6, -1.6)))
+      advance(g, 2)
+      assert.equal(d.open, 0)
+      assert.ok(!g.clear(start, end))
+    }
+  }
+})
+
+test('a breach alerts the far side, then gunshots cross just the open doorway until it shuts', () => {
+  const g = new Game(),
+    p = g.player,
+    d = g.doors[4]
+  const lounge = g.enemies[0],
+    billiards = g.enemies[1],
+    cloakroom = g.enemies[8]
+  put(p, 6, 13, -Math.PI / 2)
+  g.sound(p, p)
+  assert.equal(lounge.state, 'patrol')
+  g.fire(p, p.yaw, d)
+  g.shot(g.shots[0], 0.12)
+  assert.deepEqual(lounge.goal, { x: 6, y: 10 })
+  assert.equal(billiards.state, 'patrol')
+  g.updateDoors(0.2)
+  g.sound(p, p)
+  assert.deepEqual(lounge.goal, { x: 6, y: 13 })
+  assert.equal(cloakroom.state, 'patrol')
+  assert.equal(billiards.state, 'patrol')
+  g.updateDoors(2)
+  put(p, 7, 14)
+  g.sound(p, p)
+  assert.deepEqual(lounge.goal, { x: 6, y: 13 })
+})
+
+test('a pursuing guard shoots a reclosed door without seeing through it', () => {
+  const g = new Game(),
+    e = g.enemies[1],
+    d = g.doors[4]
+  isolate(g, e)
+  put(e, 6, 7, Math.PI / 2)
+  put(g.player, 6, 14)
+  g.investigate(e, g.player)
+  assert.ok(!g.canSee(e))
+  advance(g, 0.27)
+  assert.ok(d.open > 0 && d.direction === 1)
+  assert.ok(g.events.some((event) => event.type === 'impact' && event.kind === 'door'))
+  assert.equal(e.ammo, 39)
+  assert.ok(g.player.alive)
+})
+
+test('a reloading guard takes real cover, loses sight and comes back out after the reload', () => {
+  const { g, e, shots } = guardDrill(0)
+  advance(g, 2.1)
+  assert.ok(e.refuge)
+  const start = { ...e }
+  advance(g, 0.95)
+  assert.ok(dist(start, e) > 1)
+  assert.ok(!g.clear(e, g.player))
+  assert.ok(e.reload && !e.seen)
+  assert.equal(shots().length, 2)
+  const remembered = { ...e.goal }
+  g.player.x -= 0.2
+  advance(g, 0.1)
+  assert.deepEqual(e.goal, remembered)
+  advance(g, e.reload + 0.6)
+  assert.ok(e.seen && e.aim > 0)
+  assert.equal(e.refuge, null)
+  assert.equal(e.ammo, 2)
+})
+
+test('a guard steps around a teammate before opening fire', () => {
+  const g = new Game(),
+    e = g.enemies[1],
+    ally = g.enemies[0]
+  g.enemies = [e, ally]
+  g.actors = [g.player, e, ally]
+  put(e, 6.55, 12, Math.PI / 2)
+  put(ally, 6.55, 14)
+  ally.stun = 2
+  e.aim = 0.99
+  e.seen = true
+  advance(g, 0.2)
+  assert.equal(e.aim, 0)
+  assert.ok(Math.abs(e.x - ally.x) > 0.3)
+  assert.equal(e.ammo, 40)
+  advance(g, 0.9)
+  assert.ok(e.ammo < 40 && ally.alive)
+})
+
+test('a sentry can investigate across the ballroom door and get back around its open leaf', () => {
+  const g = new Game(),
+    e = g.enemies[11]
+  isolate(g, e)
+  const d = g.doors[8]
+  d.direction = -1
+  d.open = d.hold = 1
+  g.updateDoors(0)
+  g.sound({ x: 10, y: -6.5 }, g.player)
+  assert.equal(e.state, 'investigate')
+  let crossed = false
+  for (let i = 0; i < 16 / STEP; i++) {
+    g.tick({})
+    if (roomAt(e) === 6) crossed = true
+  }
+  assert.ok(crossed)
+  assert.equal(e.state, 'patrol')
+  assert.ok(dist(e, e.path[0]) < 0.025)
+  assert.equal(d.open, 0)
 })

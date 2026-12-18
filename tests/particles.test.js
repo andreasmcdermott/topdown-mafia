@@ -93,3 +93,14 @@ test('breaking the northwest lobby planter keeps flying and settled fragments in
   fx.reset()
   assert.equal(rubble.count, 0)
 })
+
+test('a casing rebounds from a swinging panel along its current normal', () => {
+  const g=new Game(), door=g.doors[4]
+  door.open=1/3
+  g.updateDoors(0)
+  const leaf=door.panels[0]
+  const brass=particle({x:leaf.x-.5*leaf.sin,y:leaf.y+.5*leaf.cos,vx:10*leaf.sin,vy:-10*leaf.cos})
+  advanceParticle(brass,g,.06,.02,metal)
+  assert.ok(-brass.vx*leaf.sin+brass.vy*leaf.cos>4)
+  assert.ok(Math.abs(brass.vx*leaf.cos+brass.vy*leaf.sin)<1e-6)
+})

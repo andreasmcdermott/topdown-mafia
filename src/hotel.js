@@ -340,7 +340,7 @@ export function hotel(scene, game) {
       kit.box(-sign * 0.5, 0, 0.92, 0.064, 0.282, 0.53, brass, 'gold')
       const o = kit.bake()
       pair.push(o)
-      o.rotation.y = d.v ? Math.PI / 2 : 0
+      o.name = 'Door leaf'
       scene.add(o)
       const u = d.x + (d.v ? 0 : sign * 1.32),
         v = d.y + (d.v ? sign * 1.32 : 0)
@@ -359,9 +359,9 @@ export function hotel(scene, game) {
     update(doors) {
       doors.forEach((d, i) =>
         doorMeshes[i].forEach((o, j) => {
-          const shift = (j ? 1 : -1) * gap * 0.25 * (1 + d.open)
-          o.visible = d.open < 0.999
-          o.position.set(d.x + (d.v ? 0 : shift), 0, d.y + (d.v ? shift : 0))
+          const leaf = d.panels[j]
+          o.position.set(leaf.x, 0, leaf.y)
+          o.rotation.y = -leaf.angle
         }),
       )
     },

@@ -18,9 +18,19 @@ function contact(p, blocks, dt, radius) {
     block = floor
   }
   for (const b of blocks) {
-    const dx = p.x - b.x, dy = p.y - b.y
+    let dx = p.x - b.x, dy = p.y - b.y
+    let vx = p.vx, vy = p.vy
+    if (b.rotated) {
+      // Sweep in the leaf's local frame. Resting doors use the fast path.
+      const { cos, sin } = b
+      const u = dx * cos + dy * sin
+      dy = dy * cos - dx * sin
+      dx = u
+      vx = p.vx * cos + p.vy * sin
+      vy = p.vy * cos - p.vx * sin
+    }
     const w = b.w / 2 + radius, d = b.h / 2 + radius
-    if (Math.abs(dx) > w + Math.abs(p.vx) * time || Math.abs(dy) > d + Math.abs(p.vy) * time) continue
+    if (Math.abs(dx) > w + Math.abs(vx) * time || Math.abs(dy) > d + Math.abs(vy) * time) continue
     const top = sceneryHeights[b.kind] + radius
     if (p.h > top && p.h + p.vh * time > top) continue
 
@@ -45,13 +55,13 @@ function contact(p, blocks, dt, radius) {
       block = b
       continue
     }
-    const nx = p.vx > 0 ? -1 : 1, ny = p.vy > 0 ? -1 : 1
-    const tx = p.vx ? (nx * w - dx) / p.vx : -Infinity
-    const ty = p.vy ? (ny * d - dy) / p.vy : -Infinity
+    const nx = vx > 0 ? -1 : 1, ny = vy > 0 ? -1 : 1
+    const tx = vx ? (nx * w - dx) / vx : -Infinity
+    const ty = vy ? (ny * d - dy) / vy : -Infinity
     const th = p.vh < 0 ? (top - p.h) / p.vh : -Infinity
     const entry = Math.max(tx, ty, th)
     if (entry < 0 || entry > time) continue
-    if (Math.abs(dx + p.vx * entry) > w + skin || Math.abs(dy + p.vy * entry) > d + skin ||
+    if (Math.abs(dx + vx * entry) > w + skin || Math.abs(dy + vy * entry) > d + skin ||
         p.h + p.vh * entry > top + skin) continue
     time = entry
     block = b
@@ -63,6 +73,14 @@ function contact(p, blocks, dt, radius) {
   p.y += p.vy * time
   p.h += p.vh * time
   if (!block) return null
+  if (block.rotated && axis !== 'h') {
+    const nx = axis === 'x' ? block.cos : -block.sin
+    const ny = axis === 'x' ? block.sin : block.cos
+    const delta = face - block[axis] + normal * skin - (p.x - block.x) * nx - (p.y - block.y) * ny
+    p.x += delta * nx
+    p.y += delta * ny
+    return { axis, normal, block, time, nx, ny }
+  }
   p[axis] = face + normal * skin
   return { axis, normal, block, time }
 }
@@ -83,13 +101,14 @@ export function advanceParticle(p, game, dt, radius, material) {
     if (!hit) break
     dt -= hit.time
     const { axis, normal } = hit
-    const speed = axis === 'x' ? p.vx : axis === 'y' ? p.vy : p.vh
+    const nx = hit.nx ?? (axis === 'x' ? 1 : 0), ny = hit.ny ?? (axis === 'y' ? 1 : 0)
+    const speed = axis === 'h' ? p.vh : p.vx * nx + p.vy * ny
     if (speed * normal >= 0) continue
     // A glancing impact keeps its tangential motion. Wet drops cling to
     // vertical faces and run down instead of bouncing like bits of stone.
     const drag = axis === 'h' || material === liquid ? material.friction : 0.88
-    p.vx *= axis === 'x' ? -material.bounce : drag
-    p.vy *= axis === 'y' ? -material.bounce : drag
+    p.vx = (p.vx - speed * nx) * drag - speed * nx * material.bounce
+    p.vy = (p.vy - speed * ny) * drag - speed * ny * material.bounce
     p.vh *= axis === 'h' ? -material.bounce : drag
     if (material === liquid && axis !== 'h') {
       p.vh = Math.min(p.vh, -0.5)

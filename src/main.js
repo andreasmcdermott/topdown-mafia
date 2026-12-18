@@ -130,7 +130,7 @@ function guide(map) {
     ? 'Steer hard into the side of gold-striped cars when they pull alongside. Knock them off the bridge and reach Port Mercy before time runs out. Avoid green traffic.'
     : road
       ? 'Survive the crossing. Duck as the warning ring turns red. You can’t shoot while ducking. Both pistols reload automatically after 16 shots.'
-      : 'Vault low cover to dodge fire. Pillars and shelves stop bullets. Release bullet time to recharge. Press H during play to reopen this guide.'
+      : 'Walk into doors or shoot them open. Gunfire carries through open doors to the next room. Vault low cover and flank guards while they reload.'
   if (!road) return
   const rows = drive
     ? [

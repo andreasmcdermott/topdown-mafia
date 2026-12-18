@@ -19,6 +19,8 @@ function drill(gun, distance = 1.2, difficulty = 'Hard') {
 
 test('accuracy counts one hit for a multi-kill blast and ignores cooldowns and dry fire', () => {
   const { game, p, e, advance } = drill('Revolver', 5)
+  // Keep both targets inside the same pellet cone while testing volley accounting.
+  e.stun = 1
   const other = { ...e, id: 33, y: 16.5 }
   e.y = 15.5
   game.enemies.push(other)
