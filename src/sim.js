@@ -41,9 +41,9 @@ export const THROW_SECONDS = 0.5
 export const DODGE_SECONDS = 0.32
 export const DODGE_COOLDOWN = 0.85
 export const difficulties = {
-  Easy: { bulletTime: 4, Orchestra: 1.35, Duet: 1.5, Revolver: 1.4, Bat: 0.62 },
-  Medium: { bulletTime: 3, Orchestra: 1, Duet: 1.15, Revolver: 1.05, Bat: 0.48 },
-  Hard: { bulletTime: 2, Orchestra: 0.7, Duet: 0.82, Revolver: 0.75, Bat: 0.36 },
+  Easy: { bulletTime: 4, Orchestra: 1, Duet: 1.15, Revolver: 1.05, Bat: 0.62 },
+  Medium: { bulletTime: 3, Orchestra: 0.7, Duet: 0.82, Revolver: 0.75, Bat: 0.48 },
+  Hard: { bulletTime: 2, Orchestra: 0.4, Duet: 0.5, Revolver: 0.45, Bat: 0.36 },
 }
 const RECHARGE_SECONDS = 6
 const SLOW_RATE = 0.27

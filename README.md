@@ -67,15 +67,15 @@ The new costumes use Bruno’s and Rook’s rigs with new colors. The revolver a
 
 ### Difficulty
 
-Click **Difficulty** on the title screen or in Settings to cycle through the modes. With the keyboard or gamepad, select the row and use left or right. Hard keeps the original timing and is the default. Changing difficulty while paused preserves the current charge percentage and each guard’s aiming progress.
+Click **Difficulty** on the title screen or in Settings to cycle through the modes. With the keyboard or gamepad, select the row and use left or right. Hard is the default. Changing difficulty while paused preserves the current charge percentage and each guard’s aiming progress.
 
 | Mode | Bruno aims | Nell aims | Vince aims | Slug winds up | Bullet time |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Easy | 1.35 s | 1.50 s | 1.40 s | 0.62 s | 4 s |
-| Medium | 1.00 s | 1.15 s | 1.05 s | 0.48 s | 3 s |
-| Hard | 0.70 s | 0.82 s | 0.75 s | 0.36 s | 2 s |
+| Easy | 1.00 s | 1.15 s | 1.05 s | 0.62 s | 4 s |
+| Medium | 0.70 s | 0.82 s | 0.75 s | 0.48 s | 3 s |
+| Hard | 0.40 s | 0.50 s | 0.45 s | 0.36 s | 2 s |
 
-Aim times start once the guard is facing Rook. Bruno keeps firing at the same rate once he starts a burst. One hit still kills on every difficulty.
+Aim times start once the guard is facing Rook. River Run gunmen use Vince’s revolver timing. Bruno keeps firing at the same rate once he starts a burst. One hit still kills on every difficulty.
 
 ### Sound and callouts
 

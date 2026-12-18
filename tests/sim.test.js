@@ -130,7 +130,7 @@ test('enemy telegraphs a shot, then one hit ends the run', () => {
   isolate(g, e)
   put(e, 6, 12, Math.PI / 2)
   put(g.player, 6, 16)
-  advance(g, 0.5)
+  advance(g, g.difficulty.Orchestra * 0.75)
   assert.equal(e.state, 'attack')
   assert.ok(e.aim > 0.5)
   assert.equal(g.shots.length, 0)
@@ -309,7 +309,7 @@ test('full level can be cleared with movement, dodges, aim, fire, time control a
       continue
     }
     const target = g.enemies
-      .filter((a) => a.alive && g.clear(p, a) && dist(a, p) < 7.6)
+      .filter((a) => a.alive && g.clear(p, a) && dist(a, p) < 9)
       .sort((a, b) => dist(a, p) - dist(b, p))[0]
     const input = { x: (x - p.x) / len, y: (y - p.y) / len, slow: i < 600 }
     // With the office pillar gone, the last guard is visible from the doorway.
@@ -318,7 +318,8 @@ test('full level can be cleared with movement, dodges, aim, fire, time control a
       input.yaw = Math.atan2(target.y - p.y, target.x - p.x)
       if (g.time > wait && !p.cool && p.ammo) {
         input.fire = true
-        wait = g.time + 0.294
+        input.target = target
+        wait = g.time + 0.25
       }
     }
     if (g.near && g.near.ammo > 0 && (p.ammo <= 3 || !swapped || g.near.ammo > p.ammo)) {
@@ -388,7 +389,7 @@ test('a throw across a table interrupts the first guard, preserves ammo and ends
   isolate(g, e)
   put(p, 3.32, 6.1, -Math.PI / 2)
   put(e, 3.32, 2.2, Math.PI / 2)
-  advance(g, 0.36)
+  advance(g, g.difficulty.Duet * 0.4)
   assert.equal(e.state, 'attack')
   assert.ok(e.aim > 0)
   const rounds = e.ammo
@@ -707,11 +708,18 @@ function guardDrill(index) {
   return { g, e, shots: () => g.events.filter((event) => event.type === 'fire') }
 }
 
+// Sample just after the last shot, before the guard has reached cover.
+function startReload(g, e) {
+  for (let i = 0; i < 6 / STEP && !e.reload; i++) g.tick({})
+  assert.ok(e.reload > 0)
+  advance(g, 0.1)
+}
+
 test('Nell empties the Duet, pauses to reload, then aims again while the player stays limited', () => {
   const { g, e, shots } = guardDrill(0)
   assert.equal(g.player.ammo, 16)
   assert.equal(e.ammo, 2)
-  advance(g, 2.1)
+  startReload(g, e)
   assert.equal(shots().length, 2)
   assert.equal(e.ammo, 0)
   assert.ok(e.reload > 1)
@@ -736,7 +744,7 @@ test('Nell empties the Duet, pauses to reload, then aims again while the player 
 test('Bruno fires a sustained sweeping stream after a warning, then reloads all 40 rounds', () => {
   const { g, e, shots } = guardDrill(1)
   assert.equal(e.ammo, 40)
-  advance(g, 0.6)
+  advance(g, g.difficulty.Orchestra - STEP)
   assert.equal(shots().length, 0)
   advance(g, 1.2)
   assert.ok(shots().length >= 10)
@@ -760,7 +768,7 @@ test('breaking sight interrupts sustained fire and requires another warning', ()
   advance(g, 0.21)
   assert.equal(e.burst, 0)
   put(g.player, 6.55, 17.26)
-  advance(g, 0.45)
+  advance(g, g.difficulty.Orchestra - STEP)
   assert.equal(shots().length, n)
   advance(g, 0.6)
   assert.ok(shots().length > n)
@@ -768,7 +776,7 @@ test('breaking sight interrupts sustained fire and requires another warning', ()
 
 test('a stun pauses a reload and stealing cancels it without granting fresh rounds', () => {
   const { g, e } = guardDrill(0)
-  advance(g, 2.1)
+  startReload(g, e)
   const timer = e.reload
   assert.ok(timer > 0)
   const p = g.player
@@ -938,10 +946,10 @@ test('a long bar, a tall obstacle or no space behind a sofa keeps the player on 
 })
 
 test('difficulty scales the first aimed shot and bullet time capacity without changing recharge duration', () => {
-  for (const [level, capacity, tommy, shotgun] of [
-    ['Easy', 4, 1.35, 1.5],
-    ['Medium', 3, 1, 1.15],
-    ['Hard', 2, 0.7, 0.82],
+  for (const [level, capacity, delays] of [
+    ['Easy', 4, { Orchestra: 1, Duet: 1.15, Revolver: 1.05 }],
+    ['Medium', 3, { Orchestra: 0.7, Duet: 0.82, Revolver: 0.75 }],
+    ['Hard', 2, { Orchestra: 0.4, Duet: 0.5, Revolver: 0.45 }],
   ]) {
     const game = new Game(1929, level)
     assert.equal(game.slowRemaining, capacity)
@@ -949,14 +957,32 @@ test('difficulty scales the first aimed shot and bullet time capacity without ch
     assert.equal(game.slowRemaining, 0)
     advance(game, 6)
     assert.equal(game.slowRemaining, capacity)
-    for (const index of [0, 1]) {
+    for (const index of [0, 1, 5]) {
       const { g, e, shots } = guardDrill(index)
       g.setDifficulty(level)
-      const delay = e.gun === 'Duet' ? shotgun : tommy
+      const delay = delays[e.gun]
       advance(g, delay - STEP)
       assert.equal(shots().length, 0)
       advance(g, STEP * 2)
       assert.equal(shots().length, 1)
+    }
+  }
+})
+
+test('on Hard a four-metre shot is lethal inside a second but leaves time to dodge or slow down', () => {
+  for (const index of [0, 1, 5]) {
+    for (const response of ['stand', 'dodge', 'slow']) {
+      const g = new Game(1929, 'Hard'), e = g.enemies[index]
+      isolate(g, e)
+      put(e, 6, 12, Math.PI / 2)
+      put(g.player, 6, 16)
+      advance(g, 0.25)
+      assert.ok(e.aim > 0 && e.aim < 1)
+      for (let i = 0; i < 0.7 / STEP; i++) {
+        const dodge = response === 'dodge' && !g.player.dodgeCool && e.aim >= 0.9
+        g.tick({ slow: response === 'slow', dodge, x: dodge ? 1 : 0 })
+      }
+      assert.equal(g.player.alive, response !== 'stand', e.gun + ' / ' + response)
     }
   }
 })
@@ -1051,7 +1077,7 @@ test('a pursuing guard shoots a reclosed door without seeing through it', () => 
 
 test('a reloading guard takes real cover, loses sight and comes back out after the reload', () => {
   const { g, e, shots } = guardDrill(0)
-  advance(g, 2.1)
+  startReload(g, e)
   assert.ok(e.refuge)
   const start = { ...e }
   advance(g, 0.95)
