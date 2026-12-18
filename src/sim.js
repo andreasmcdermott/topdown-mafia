@@ -754,7 +754,7 @@ export class Game extends Run {
       return
     }
     if (a.gun) this.drops.push({ ...copy(a), id: a.weaponId, gun: a.gun, ammo: a.ammo })
-    if (this.enemies.every((e) => !e.alive)) this.status = 'won'
+    if (this.player.alive && this.enemies.every((e) => !e.alive)) this.status = 'won'
   }
   pickupTarget() {
     const p = this.player
@@ -872,6 +872,14 @@ export class Game extends Run {
     this.drops.push({ ...s.landing, id: s.id, gun: s.gun, ammo: s.ammo })
     return false
   }
+  afterDeath(dt) {
+    for (const a of this.actors) a.flash = Math.max(0, a.flash - dt)
+    this.updateDoors(dt)
+    this.advanceShots(dt)
+  }
+  advanceShots(dt) {
+    this.shots = this.shots.filter((s) => this.shot(s, dt))
+  }
   shot(s, dt) {
     const x = s.x,
       y = s.y
@@ -979,7 +987,7 @@ export class Game extends Run {
         e.vx = (e.x - x) / dt
         e.vy = (e.y - y) / dt
       }
-    this.shots = this.shots.filter((s) => this.shot(s, dt))
+    this.advanceShots(dt)
     for (const a of this.actors) if (a.alive && a.swing) this.advanceSwing(a, dt)
     this.near = this.pickupTarget()
     // A simultaneous hit still costs the player the round.

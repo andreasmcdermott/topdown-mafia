@@ -503,3 +503,28 @@ test('denied capture keeps mouse input active and a later click can capture', as
   await expect(page.locator('#ammo span')).toHaveText('15')
   expect(await page.evaluate(() => document.pointerLockElement?.id)).toBe('game')
 })
+
+test('the death screen counts a shot that lands after the usual transition', async ({ page }) => {
+  // Stage a trade and slow the outgoing round so it is still in flight after 1.32 seconds.
+  await page.route('**/src/sim.js*', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.text()) + `
+      Game.prototype.tick = function (input) {
+        if (!input.fire) return
+        const target = this.enemies[0]
+        Object.assign(target, { x: this.player.x, y: 13 })
+        this.fire(this.player, -Math.PI / 2, target)
+        this.shots[0].speed = 2
+        this.kill(this.player, 0)
+      }
+    `
+    await route.fulfill({ response, body })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start game' }).click()
+  await page.mouse.click(588, 300)
+  await expect(page.getByText('Shot down')).toBeVisible({ timeout: 12000 })
+  await expect(page.locator('#score')).toHaveText('1 / 24')
+  await expect(page.locator('#shot-count')).toHaveText('1 / 1')
+  await expect(page.locator('#accuracy')).toHaveText('100%')
+})

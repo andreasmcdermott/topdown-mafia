@@ -357,3 +357,34 @@ test('steering at full throttle can take out all four rivals and clear every roa
   assert.equal(retry.takedowns, 0)
   assert.ok(retry.rivals.every((o) => !o.active && !o.wrecked))
 })
+
+test('River Run resolves a returning shot and a follow-up hit on the car after Rook dies', () => {
+  const g = new Crossing({ ...river, passes: [] }, 'Hard')
+  const e = g.enemies[0]
+  g.time = 3.6
+  g.tick({})
+  g.shots.push({ x: e.x, y: -0.1, vx: 0, vy: 32 }, { x: e.x, y: -2, vx: 0, vy: 32 })
+  g.tick({ fire: true, yaw: -Math.PI / 2, target: e })
+  assert.equal(g.status, 'dead')
+  assert.ok(!g.player.alive && e.alive)
+  for (let i = 0; i < 1 / STEP; i++) g.afterDeath(STEP)
+  assert.equal(g.shots.length, 0)
+  assert.equal(g.hits, 1)
+  assert.equal(g.player.car.holes.length, 1)
+  assert.ok(e.car.wrecked)
+  assert.equal(g.events.filter((event) => event.type === 'playerHit').length, 1)
+})
+
+test('remaining Tommy rounds strike a wrecked Lark without destroying it twice', () => {
+  const g = new Escape(getaway, 'Hard')
+  g.integrity = 1
+  g.shots.push({ x: 0, y: 1, vx: 0, vy: -32 }, { x: 0, y: 4, vx: 0, vy: -32 })
+  g.tick({ gas: 1 })
+  assert.equal(g.status, 'dead')
+  assert.equal(g.shots.length, 1)
+  for (let i = 0; i < 30; i++) g.afterDeath(STEP)
+  assert.equal(g.shots.length, 0)
+  assert.equal(g.player.car.holes.length, 2)
+  assert.equal(g.integrity, 0)
+  assert.equal(g.events.filter((event) => event.type === 'crash').length, 1)
+})

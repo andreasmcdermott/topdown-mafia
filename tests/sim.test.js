@@ -1187,3 +1187,26 @@ test('overlapping drops favor ammo at the edge of reach but cannot be picked up 
   g.drops = [loaded]
   assert.equal(g.pickupTarget(), null)
 })
+
+test('a last shot can kill the final guard after death without changing the outcome or time', () => {
+  const g = new Game()
+  const e = put(g.enemies[1], 6.55, 13)
+  isolate(g, e)
+  g.fire(g.player, -Math.PI / 2, e)
+  g.fire(e, Math.PI / 2)
+  g.kill(g.player, 0)
+  const first = g.shots[0]
+  const start = first.y
+  g.afterDeath(STEP)
+  assert.ok(first.y < start && e.alive)
+  for (let i = 0; i < 1 / STEP; i++) g.afterDeath(STEP)
+  assert.equal(g.shots.length, 0)
+  assert.equal(g.status, 'dead')
+  assert.equal(g.time, 0)
+  assert.equal(g.fired, 1)
+  assert.equal(g.hits, 1)
+  assert.equal(g.drops.length, 1)
+  assert.equal(g.events.filter((event) => event.type === 'blood').length, 2)
+  assert.equal(g.events.filter((event) => event.type === 'impact' && event.kind === 'wall').length, 1)
+  assert.equal(g.events.filter((event) => event.type === 'fire').length, 2)
+})

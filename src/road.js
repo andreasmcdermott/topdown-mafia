@@ -144,6 +144,9 @@ class RoadRun extends Run {
     this.map = map
     this.aimSeconds = map.aimSeconds[difficulty]
   }
+  advanceShots(dt) {
+    this.shots = this.shots.filter((s) => this.advance(s, dt))
+  }
   setDifficulty(name) {
     super.setDifficulty(name)
     this.aimSeconds = this.map.aimSeconds[name]
@@ -195,6 +198,7 @@ export class Crossing extends RoadRun {
     this.player = occupant('Twins', passengerSeat.x, passengerSeat.y)
     this.player.car = vehicle(0, 0)
     this.player.reload = 0
+    this.deathTime = 0
     this.breaches = []
     this.enemies = map.waves.map(([start, lane, duration, direction, gun]) => ({
       ...occupant(gun, -direction * 12, lane * 2.48),
@@ -248,9 +252,18 @@ export class Crossing extends RoadRun {
         : { x: p.x + Math.cos(p.yaw) * 3.1, y: p.y + Math.sin(p.yaw) * 3.1 }
     this.shoot(p, reticle)
   }
+  afterDeath(dt) {
+    this.deathTime += dt
+    this.player.flash = Math.max(0, this.player.flash - dt)
+    for (const e of this.enemies) {
+      e.flash = Math.max(0, e.flash - dt)
+      if (e.active && !e.alive) this.wreck(e, dt)
+    }
+    this.advanceShots(dt)
+  }
   wreck(e, dt) {
     const car = e.car
-    const age = this.time - e.down
+    const age = this.time + this.deathTime - e.down
     if (age > 1.85) {
       e.active = false
       return
@@ -341,7 +354,7 @@ export class Crossing extends RoadRun {
         struck = null
       }
       // The open passenger compartment protects Rook only when ducked.
-      if ((!s.player && !a.duck) || a.car.wrecked) continue
+      if ((!s.player && a.alive && !a.duck) || a.car.wrecked) continue
       const body = { x: 0, y: 0, w: s.player ? 4.35 : 4.2, h: s.player ? 1.78 : 1.7 }
       const metal = hitBox(local(s, a.car), local(end, a.car), body)
       if (metal < t) {
@@ -356,7 +369,7 @@ export class Crossing extends RoadRun {
       const dir = Math.atan2(s.vy, s.vx)
       if (victim) {
         victim.alive = false
-        victim.down = this.time
+        victim.down = this.time + this.deathTime
         victim.entrySpeed = victim.vx
         victim.aim = 0
         if (s.player) this.hits++
@@ -397,7 +410,7 @@ export class Crossing extends RoadRun {
     }
     for (const e of this.enemies) this.position(e, dt)
     if (!p.duck && input.fire && !p.cool && p.ammo) this.fire(input.target)
-    this.shots = this.shots.filter((s) => this.advance(s, dt))
+    this.advanceShots(dt)
     if (!p.alive) this.status = 'dead'
     else if (this.distance >= this.map.length - 1e-8) this.status = 'won'
   }
@@ -491,12 +504,17 @@ export class Escape extends RoadRun {
     a.aim = Math.min(1, a.aim + dt / this.aimSeconds)
     if (a.aim === 1 && !a.cool) this.shoot(a)
   }
+  afterDeath(dt) {
+    for (const o of this.rivals) o.gunner.flash = Math.max(0, o.gunner.flash - dt)
+    this.advanceShots(dt)
+  }
   advance(s, dt) {
     const car = this.player.car
     const end = { x: s.x + s.vx * dt, y: s.y + s.vy * dt }
     const t = hitBox(local(s, car), local(end, car), { x: 0, y: 0, w: 4.2, h: 1.7 })
     if (t <= 1) {
       this.damage(car, s.x + s.vx * dt * t, s.y + s.vy * dt * t, Math.atan2(s.vy, s.vx))
+      if (car.wrecked) return false
       this.integrity--
       if (!this.integrity) {
         car.wrecked = true
@@ -620,7 +638,7 @@ export class Escape extends RoadRun {
     p.car.y = p.y
     p.car.heading = p.yaw
     for (const o of this.rivals) this.attack(o, dt)
-    this.shots = this.shots.filter((s) => p.alive && this.advance(s, dt))
+    this.advanceShots(dt)
     if (!p.alive) this.status = 'dead'
     else if (this.distance >= this.map.length - 1e-8)
       this.status = this.takedowns >= this.required ? 'won' : 'dead'

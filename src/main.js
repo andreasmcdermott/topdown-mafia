@@ -547,8 +547,19 @@ function draw(now) {
         timeout = 1.32
       }
     } else if (phase === 'ending') {
-      view.update(dt * (game.slow ? 0.54 : 0.82), dt, pointer)
+      const motion = dt * (game.slow ? 0.54 : 0.82)
+      // Keep the death replay on the same fixed steps as live shots. The run
+      // clock, input and AI stay stopped, even if the last round is still flying.
+      if (!game.player.alive) {
+        rest += motion
+        while (rest >= STEP) {
+          game.afterDeath(STEP)
+          rest -= STEP
+        }
+      }
+      view.update(motion, dt, pointer)
       timeout -= dt
+      if (!game.player.alive && game.shots.length) timeout = Math.max(timeout, 0.16)
       if (timeout <= 0) show(game.status)
     }
     renderer.render(view.scene, view.cam)
