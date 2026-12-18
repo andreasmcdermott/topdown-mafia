@@ -71,14 +71,14 @@ export function swingDoors(game, dt) {
   }
 }
 
-// The static navigation graph routes through the doorway. If a leaf now
-// crosses the next leg, round the free end before turning down the wall.
-export function aroundLeaf(d, leaf, actor, radius) {
-  const across = d.direction * (d.v ? actor.x - d.x : actor.y - d.y)
-  const along = d.v ? actor.y - leaf.y : actor.x - leaf.x
-  const side = Math.sign(along) * (across > length + radius ? -1 : 1)
-  const extent = d.direction * (length + radius + 0.12)
-  const offset = side * (radius + thickness / 2 + 0.1)
+// Once the doors are nearly flush with the frame, guards steer around
+// the tips where there is room, but can squeeze past in a tight corner.
+export const passable = 0.75
+
+export function leafCorner(d, leaf, point, clearance) {
+  const side = Math.sign(d.v ? point.y - leaf.y : point.x - leaf.x)
+  const extent = d.direction * (length + clearance + 0.1)
+  const offset = side * (clearance + thickness / 2 + 0.08)
   return {
     x: d.v ? d.x + extent : leaf.x + offset,
     y: d.v ? leaf.y + offset : d.y + extent,

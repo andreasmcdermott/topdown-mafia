@@ -1,5 +1,5 @@
 import { lowFurniture, combatHeight, marlowe } from './level.js'
-import { aroundLeaf, doorway, shootDoor, swingDoors } from './doors.js'
+import { doorway, leafCorner, passable, shootDoor, swingDoors } from './doors.js'
 
 export const weapons = {
   Twins: { name: 'Pearl & Onyx', capacity: 16, interval: 0.176, speed: 31, count: 1, impact: 1 },
@@ -333,6 +333,7 @@ export class Game extends Run {
   updateDoors(dt) {
     swingDoors(this, dt)
     this.blocks = this.solid.concat(this.panels)
+    this.guardBlocks = this.blocks.filter((b) => b.kind !== 'door' || this.doors[b.index].open < passable)
     this.cover = this.blocks.filter((r) => r.tall)
   }
   clear(a, b, nav = false) {
@@ -475,7 +476,7 @@ export class Game extends Run {
         if (this.blocks.some((b) => hitBox(p, p, b, radius + 0.04) <= 1)) continue
         if (this.enemies.some((other) => other !== e && other.alive && dist(other.refuge || other, p) < 0.85))
           continue
-        if (!this.blocks.some((b) => hitBox(e, p, b, radius - 0.001) <= 1)) return p
+        if (!this.guardBlocks.some((b) => hitBox(e, p, b, radius - 0.001) <= 1)) return p
         candidates.push(p)
       }
     }
@@ -500,13 +501,13 @@ export class Game extends Run {
       const dx = Math.cos(heading),
         dy = Math.sin(heading)
       const next = { x: e.x + dx * 0.22, y: e.y + dy * 0.22 }
-      if (this.blocks.some((b) => hitBox(e, next, b, radius - 0.001) <= 1) || !this.clear(next, e.goal))
+      if (this.guardBlocks.some((b) => hitBox(e, next, b, radius - 0.001) <= 1) || !this.clear(next, e.goal))
         continue
       if (this.enemies.some((a) => a !== e && a.alive && dist(a, next) < 0.8 && dist(a, next) < dist(a, e)))
         continue
       if (offset < 0) e.flank *= -1
       const step = dt * (blocked ? 2.2 : 1.35)
-      e.speed = move(e, dx * step, dy * step, this.blocks) / dt
+      e.speed = move(e, dx * step, dy * step, this.guardBlocks) / dt
       return
     }
   }
@@ -657,17 +658,24 @@ export class Game extends Run {
     while (e.nav.length > 1 && dist(e, e.nav[0]) < 0.052) e.nav.shift()
     let next = e.nav[0]
     for (const d of this.doors) {
-      if (d.open !== 1 || dist(e, d) > 2.5) continue
-      const leaf = d.panels.find((b) => hitBox(e, next, b, radius - 0.001) <= 1)
+      if (d.open < passable || dist(e, d) > 2.5) continue
+      const clearance = radius * 0.6
+      const leaf = d.panels.find((b) => hitBox(e, next, b, clearance) <= 1)
       if (!leaf) continue
-      const corner = aroundLeaf(d, leaf, e, radius)
-      if (this.clear(e, corner, true)) next = corner
+      // A swinging panel can sweep over a guard or their next waypoint.
+      // Let them step clear instead of routing back to the tip.
+      if (hitBox(e, e, leaf, clearance) <= 1 || hitBox(next, next, leaf, clearance) <= 1) continue
+      // Prefer the exit side as soon as it is reachable. Switching sides
+      // based on the guard's position can send them back and forth forever.
+      const far = leafCorner(d, leaf, next, clearance)
+      const corner = hitBox(e, far, leaf, clearance) <= 1 ? leafCorner(d, leaf, e, clearance) : far
+      if (this.clear(e, corner, true) && this.clear(corner, far, true)) next = corner
       break
     }
     const heading = angle(e, next)
     if (!pursuing) e.yaw += clamp(wrap(heading - e.yaw), -dt * 4, dt * 4)
     const speed = pace * dt
-    e.speed = move(e, Math.cos(heading) * speed, Math.sin(heading) * speed, this.blocks) / dt
+    e.speed = move(e, Math.cos(heading) * speed, Math.sin(heading) * speed, this.guardBlocks) / dt
   }
   fire(a, yaw, target) {
     if (!a.alive || a.stun || !usable(a) || a.cool > 0) return
@@ -916,6 +924,7 @@ export class Game extends Run {
         this.emit('smash', hit, { kind: hit.kind })
         this.solid.splice(this.solid.indexOf(hit), 1)
         this.blocks.splice(this.blocks.indexOf(hit), 1)
+        this.guardBlocks.splice(this.guardBlocks.indexOf(hit), 1)
         this.cover.splice(this.cover.indexOf(hit), 1)
         this.rebuild()
       }

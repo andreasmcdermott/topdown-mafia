@@ -388,3 +388,36 @@ test('remaining Tommy rounds strike a wrecked Lark without destroying it twice',
   assert.equal(g.integrity, 0)
   assert.equal(g.events.filter((event) => event.type === 'crash').length, 1)
 })
+
+test('guards can turn down a wall on either side of open doors without circling the tip', () => {
+  for (const g of [new Game(), new Game(1929, 'Hard', freight)]) {
+    const e = g.enemies[0]
+    g.actors = [e]
+    for (const door of g.doors) {
+      const at = (depth, offset) => ({
+        x: door.x + (door.v ? depth : offset),
+        y: door.y + (door.v ? offset : depth),
+      })
+      for (const side of [-1, 1]) {
+        for (const turn of [-1, 1]) {
+          const start = at(side * 1.9, turn * 0.6)
+          const goal = at(-side * 0.66, turn * 2)
+          // Some of the corners have permanent furniture in them.
+          if (!g.clear(start, start, true) || !g.clear(goal, goal, true)) continue
+          Object.assign(e, start, { repath: 0 })
+          Object.assign(door, { direction: -side, open: 1, hold: 10 })
+          g.updateDoors(0)
+          for (const target of [goal, start]) {
+            for (let i = 0; i < 6 / STEP && dist(e, target) > 0.15; i++) {
+              const before = { x: e.x, y: e.y }
+              g.navigate(e, target, STEP, 2.64)
+              assert.ok(g.clear(before, e, true), 'crossed a wall or furniture')
+            }
+            assert.ok(dist(e, target) <= 0.15, g.map.name + ' door at ' + door.x + ', ' + door.y)
+          }
+          door.open = door.hold = 0
+        }
+      }
+    }
+  }
+})

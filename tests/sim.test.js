@@ -1287,3 +1287,30 @@ test('a last shot can kill the final guard after death without changing the outc
   assert.equal(g.events.filter((event) => event.type === 'impact' && event.kind === 'wall').length, 1)
   assert.equal(g.events.filter((event) => event.type === 'fire').length, 2)
 })
+
+test('guards can step clear of an open leaf while it still blocks shots and player movement', () => {
+  const g = new Game()
+  const d = g.doors[4]
+  const e = g.enemies[0]
+  isolate(g, e)
+  Object.assign(d, { open: 1, direction: 1, hold: 2 })
+  g.updateDoors(0)
+  const leaf = d.panels[0]
+  const goal = { x: 6, y: leaf.y }
+  put(e, leaf.x, leaf.y)
+  for (let i = 0; i < 0.6 / STEP && dist(e, goal) > 0.1; i++) g.navigate(e, goal, STEP, 2.64)
+  assert.ok(dist(e, goal) <= 0.1)
+  put(e, 6, 13)
+  put(g.player, 4, leaf.y)
+  g.movePlayer({ x: 1 }, 0.4)
+  assert.ok(g.player.x < leaf.x)
+  assert.ok(!g.clear(g.player, goal))
+  g.shot({ x: 4, y: leaf.y, owner: g.player, dir: 0, age: 0, speed: 32 }, 0.1)
+  assert.equal(g.events.at(-1).kind, 'door')
+  d.open = d.hold = 0
+  g.updateDoors(0)
+  put(e, 6, 11)
+  e.repath = 0
+  for (let i = 0; i < 60; i++) g.navigate(e, { x: 6, y: 9 }, STEP, 2.64)
+  assert.ok(e.y > 10.4, 'closed panels still block guards')
+})
