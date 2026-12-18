@@ -50,9 +50,31 @@ export const getaway = {
   ],
 }
 
+export const reloadSeconds = 1.25
 export const duckCooldown = 0.85
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 const angle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x)
+const vehicle = (x, y) => ({
+  x,
+  y,
+  heading: 0,
+  roll: 0,
+  pitch: 0,
+  height: 0,
+  broken: new Set(),
+  holes: [],
+  wrecked: false,
+})
+
+// Keep the damage in the vehicle's frame so it follows a skidding sedan.
+function local(point, car) {
+  const c = Math.cos(car.heading),
+    s = Math.sin(car.heading)
+  const dx = point.x - car.x,
+    dy = point.y - car.y
+  return { x: dx * c + dy * s, y: dy * c - dx * s }
+}
+
 const occupant = (gun, x, y) => ({
   x,
   y,
@@ -76,12 +98,16 @@ export class Crossing extends Run {
     this.distance = 0
     this.speed = map.speed
     this.player = occupant('Twins', -0.32, 0.36)
+    this.player.car = vehicle(0, 0)
+    this.player.reload = 0
+    this.breaches = []
     this.enemies = map.waves.map(([start, lane, duration, direction]) => ({
       ...occupant('Revolver', -direction * 12, lane * 2.48),
       start,
       lane,
       duration,
       direction,
+      car: vehicle(-direction * 12 + 0.15, lane * 3.56),
       active: false,
       aim: 0,
     }))
@@ -94,6 +120,10 @@ export class Crossing extends Run {
       this.fired++
       a.side *= -1
       a.ammo--
+      if (!a.ammo) {
+        a.reload = reloadSeconds
+        this.events.push({ type: 'reload', x: a.x, y: a.y })
+      }
     }
     const gun = weapons[a.gun]
     a.cool = player ? gun.interval : 0.62
@@ -113,7 +143,38 @@ export class Crossing extends Run {
     this.shots.push({ x, y, vx, vy, player })
     this.events.push({ type: a.gun, x, y, dir })
   }
+  wreck(e, dt) {
+    const car = e.car
+    const age = this.time - e.down
+    if (age > 1.85) {
+      e.active = false
+      return
+    }
+    // The driver loses the line, strikes the parapet and rolls over the edge.
+    const turn = clamp(age / 0.57, 0, 1)
+    car.heading = e.lane * (0.65 * turn * turn + 0.34 * age)
+    const speed = clamp(this.speed + e.entrySpeed, 8, 16)
+    e.vx = speed * Math.cos(car.heading) - this.speed
+    car.x += e.vx * dt
+    car.y += e.lane * speed * Math.sin(Math.abs(car.heading)) * dt
+    const nose = Math.abs(car.y) + 2.1 * Math.sin(Math.abs(car.heading)) + 0.89 * Math.cos(car.heading)
+    if (!car.wrecked && nose >= this.map.halfWidth + 1) {
+      car.wrecked = true
+      const x = car.x + 2.1 * Math.cos(car.heading)
+      const y = e.lane * (this.map.halfWidth + 1)
+      this.breaches.push({ distance: this.distance + x, lane: e.lane })
+      this.events.push({ type: 'crash', x, y, dir: car.heading })
+    }
+    const fall = Math.max(0, Math.abs(car.y) - this.map.halfWidth - 1.15)
+    car.roll = e.lane * (0.14 * turn - 0.38 * fall)
+    car.pitch = -0.16 * fall
+    car.height = 0.12 * turn - 0.12 * fall * fall
+  }
   position(e, dt) {
+    if (!e.alive) {
+      if (e.active) this.wreck(e, dt)
+      return
+    }
     const age = this.time - e.start
     e.active = age >= 0 && age < e.duration + 3.6
     if (!e.active) return
@@ -122,7 +183,7 @@ export class Crossing extends Run {
     const x = e.direction * (pace * (age - 1.8) - 3 + (age < 1.8 ? -1 : 1) * extra * extra * 2)
     e.vx = (x - e.x) / dt
     e.x = x
-    if (!e.alive) return
+    e.car.x = x + 0.15
     const p = this.player
     const flight = Math.hypot(e.x - p.x, e.y - p.y) / weapons.Revolver.speed
     e.yaw = angle(e, { x: p.x - e.vx * flight, y: p.y })
@@ -149,10 +210,33 @@ export class Crossing extends Run {
       e.aim = 0
     }
   }
+  damage(car, x, y, dir) {
+    const point = local({ x, y }, car)
+    const sedan = car !== this.player.car
+    const side = Math.sign(point.y) || 1
+    // Windshield, door panes, and headlamp lenses break independently.
+    let pane
+    if (point.x > 1.68) pane = 'lamp' + side
+    else if (sedan && point.x < 0.42) {
+      if (point.x < -2) pane = 'rear'
+      else if (point.x > 0.23) pane = 'front'
+      else pane = 'side' + side
+    } else if (!sedan && point.x > -0.16 && point.x < 0.42) pane = 'front'
+    const shatter = pane && !car.broken.has(pane)
+    if (shatter) car.broken.add(pane)
+    // Continue a short way across the panel to show the strike from above.
+    const inset = 0.19 + (car.holes.length % 4) * 0.085
+    car.holes.push({
+      x: clamp(point.x + Math.cos(dir - car.heading) * inset, -1.94, 1.77),
+      y: clamp(point.y + Math.sin(dir - car.heading) * inset, -0.62, 0.62),
+    })
+    this.events.push({ type: shatter ? 'glass' : 'metal', x, y, dir })
+  }
   advance(s, dt) {
     const end = { x: s.x + s.vx * dt, y: s.y + s.vy * dt }
     let t = Infinity,
-      victim = null
+      victim = null,
+      struck = null
     for (const b of this.booths) t = Math.min(t, hitBox(s, end, b))
     for (const a of s.player ? this.enemies : [this.player]) {
       if (s.player && !a.active) continue
@@ -160,33 +244,31 @@ export class Crossing extends Run {
       if (hit < t) {
         t = hit
         victim = a
+        struck = null
       }
-      const body = s.player
-        ? { x: a.x + 0.15, y: a.lane * 3.56, w: 4.35, h: 1.78 }
-        : { x: 0, y: 0, w: 4.2, h: 1.7 }
-      const metal = hitBox(s, end, body)
-      // A passenger is inside the open cabin. Resolve the car hit only
-      // after a duck, or when a bullet hits the coachwork around a gunman.
-      if ((s.player || a.duck) && metal < t) {
+      // The open passenger compartment protects Rook only when ducked.
+      if ((!s.player && !a.duck) || a.car.wrecked) continue
+      const body = { x: 0, y: 0, w: s.player ? 4.35 : 4.2, h: s.player ? 1.78 : 1.7 }
+      const metal = hitBox(local(s, a.car), local(end, a.car), body)
+      if (metal < t) {
         t = metal
         victim = null
+        struck = a.car
       }
     }
     if (t <= 1) {
       const x = s.x + s.vx * dt * t,
         y = s.y + s.vy * dt * t
+      const dir = Math.atan2(s.vy, s.vx)
       if (victim) {
         victim.alive = false
         victim.down = this.time
+        victim.entrySpeed = victim.vx
         victim.aim = 0
         if (s.player) this.hits++
-      }
-      this.events.push({
-        type: victim ? (s.player ? 'blood' : 'playerHit') : 'glass',
-        x,
-        y,
-        dir: Math.atan2(s.vy, s.vx),
-      })
+        this.events.push({ type: s.player ? 'blood' : 'playerHit', x, y, dir })
+      } else if (struck) this.damage(struck, x, y, dir)
+      else this.events.push({ type: 'impact', x, y, dir })
       return false
     }
     Object.assign(s, end)
@@ -201,6 +283,14 @@ export class Crossing extends Run {
     for (const a of [p, ...this.enemies]) {
       a.cool = Math.max(0, a.cool - dt)
       a.flash = Math.max(0, a.flash - dt)
+    }
+    if (p.reload > 0) {
+      p.reload = Math.max(0, p.reload - dt)
+      if (p.reload < 1e-8) {
+        p.reload = 0
+        p.ammo = weapons.Twins.capacity
+        this.events.push({ type: 'ready', x: p.x, y: p.y })
+      }
     }
     p.yaw = input.yaw ?? p.yaw
     p.dodgeCool = Math.max(0, p.dodgeCool - dt)

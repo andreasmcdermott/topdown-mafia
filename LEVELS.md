@@ -10,14 +10,14 @@ Clear 24 guards in 13 rooms. Start with Pearl & Onyx in the lobby. Go north to t
 
 ![Two gunmen flank the Lark on the bridge](previews/RiverRun.jpg)
 
-[Original staged concept](previews/RiverRunConcept.jpg)
+[Watch the reload and bridge crash](previews/RiverRun.mp4) · [Original staged concept](previews/RiverRunConcept.jpg)
 
 Ride shotgun in the red Lark for a 264-metre crossing. The driver keeps pace. Six green Regents close in from either side. The ring around the gunman fills as he aims. Duck as it turns red, or shoot him first. The concrete booths at the toll plaza block shots from both sides.
 
-- Aim with the mouse or right stick. Fire with left click or RT / R2. The two pistols share 16 shots for the whole bridge.
+- Aim with the mouse or right stick. Fire with left click or RT / R2. The pistols reload automatically after 16 shots. You have unlimited spare magazines. Duck during the 1.25-second reload.
 - Tap Space or A / Cross to duck for half a second. The double chevron shows recovery. You cannot fire until you come back up.
 - Hold Shift or LT / L2 for bullet time. The crossing lasts 24 seconds at normal speed.
-- Survive to win. The results count gunmen down, elapsed time and accuracy. Try a run without firing.
+- Survive to win. The results count gunmen down, elapsed time and accuracy. Shooting the gunman sends his sedan through the railing. Hitting the car alone damages its panels, glass and lights.
 
 ## 03 · Freight Terminal
 

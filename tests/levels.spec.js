@@ -96,3 +96,30 @@ test('gamepad navigates all four levels, ducks, fires and drives', async ({ page
   await expect(page.locator('#timer')).toHaveText('31.0 s')
   expect(errors).toEqual([])
 })
+
+test('River Run shows both magazines empty during reload and restores both automatically', async ({
+  page,
+}) => {
+  // Give the player a straight stretch to empty a full pair uninterrupted.
+  await page.route('**/src/road.js*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, body: (await response.text()) + '\nriver.waves.length = 0\n' })
+  })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Choose level' }).click()
+  await page.locator('#levels [data-action=river]').click()
+  await page.mouse.move(780, 190)
+  await page.mouse.down()
+  await expect(page.locator('#gun')).toContainText('Reloading', { timeout: 12000 })
+  await page.mouse.up()
+  await expect(page.locator('#ammo span')).toHaveText('00')
+  await expect(page.locator('#ammo span')).toHaveText('16')
+  await expect(page.locator('#ammo i:not(.spent)')).toHaveCount(16)
+  await page.mouse.click(780, 190)
+  await expect(page.locator('#ammo span')).toHaveText('15')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#shot-count')).toHaveText('0 / 17')
+  expect(errors).toEqual([])
+})

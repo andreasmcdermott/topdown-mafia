@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { bridge, rider, vehicle, barrier, tollBooth } from './bridge.js'
-import { duckCooldown, getaway } from './road.js'
+import { duckCooldown, getaway, reloadSeconds } from './road.js'
 import { sound, motor } from './audio.js'
 import { ammoDisplay } from './ammo.js'
 
@@ -11,8 +11,13 @@ const clamp = T.MathUtils.clamp
 
 function debris(scene) {
   const parts = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 512)
-  parts.frustumCulled = false
-  scene.add(parts)
+  const fumes = new T.InstancedMesh(
+    new T.IcosahedronGeometry(0.78, 0),
+    new T.MeshBasicMaterial({ transparent: true, opacity: 0.48, depthWrite: false }),
+    512,
+  )
+  parts.frustumCulled = fumes.frustumCulled = false
+  scene.add(parts, fumes)
   const transform = new T.Object3D(),
     tint = new T.Color()
   let bits = []
@@ -32,41 +37,74 @@ function debris(scene) {
         width: 0.037,
         life: 1.1,
       })
-    if (!blood && !firing && !['smash', 'glass'].includes(e.type)) return
-    for (let j = 0; j < (firing ? 14 : 56); j++) {
-      const a = e.dir + (Math.random() - 0.5) * (blood ? 2 : firing ? 1 : 6)
-      const speed = 2 + Math.random() * 6
+    const crash = e.type === 'crash'
+    const glass = e.type === 'glass'
+    if (!blood && !firing && !crash && !glass && !['smash', 'metal', 'impact'].includes(e.type)) return
+    const count = crash ? 145 : firing ? 14 : glass ? 60 : 35
+    for (let j = 0; j < count; j++) {
+      const a = e.dir + (Math.random() - 0.5) * (blood ? 2 : firing ? 1 : 5.5)
+      const speed = 2 + Math.random() * (crash ? 11 : 6)
+      const shard = (glass || crash) && j % 2 === 0
+      const chunk = crash && j % 5 === 0
       const color = blood
         ? j % 2
           ? 0xd40b14
           : 0x820a16
-        : firing || j % 3
+        : chunk
           ? j % 2
-            ? 0xffb33e
-            : 0xfffac3
-          : 0x8ecfeb
+            ? 0x185349
+            : 0x434654
+          : shard
+            ? j % 4
+              ? 0x8ecfeb
+              : 0xe5feff
+            : j % 3
+              ? 0xffb33e
+              : 0xfffac3
       bits.push({
         x: e.x,
         y: e.y,
-        h: e.type === 'smash' ? 0.82 : 1.58,
+        h: crash || e.type === 'smash' ? 0.82 : 1.53,
         a,
         color,
-        vx: Math.cos(a) * speed,
+        vx: Math.cos(a) * speed - (crash ? 5 : 0),
         vy: Math.sin(a) * speed,
-        up: Math.random() * 4 - 1,
-        width: blood ? 0.075 : 0.036,
-        life: firing ? 0.07 : 0.32 + Math.random() * 0.41,
+        up: Math.random() * (crash ? 9 : 4) - 1,
+        width: chunk ? 0.15 : shard ? 0.074 : blood ? 0.075 : 0.036,
+        life: firing ? 0.07 : 0.32 + Math.random() * (crash ? 0.75 : 0.41),
+        shard,
+        chunk,
+      })
+    }
+  }
+  function smoke(car, dt) {
+    if (!car.wrecked && car.holes.length < 3) return
+    const stream = car.wrecked ? 64 : 18
+    // Sample in simulation time, so density is independent of display refresh.
+    for (let n = dt * stream; n > Math.random(); n--) {
+      bits.push({
+        x: car.x + Math.cos(car.heading) * 1.21,
+        y: car.y + Math.sin(car.heading) * 1.21,
+        h: 1.18 + car.height,
+        a: Math.random() * Math.PI,
+        color: Math.random() < 0.5 ? 0x36323b : 0x55515b,
+        vx: -4,
+        vy: Math.random() * 1.25 - 0.625,
+        up: 1.56,
+        width: 0.09,
+        life: 0.46,
+        smoke: true,
       })
     }
   }
   function tick(dt, speed) {
     bits = bits.filter((p) => (p.life -= dt) > 0).slice(-512)
-    parts.count = bits.length
-    bits.forEach((p, i) => {
+    parts.count = fumes.count = 0
+    bits.forEach((p) => {
       p.x += dt * p.vx
       p.vx -= dt * (p.vx + speed) * 2.4
       p.y += dt * p.vy
-      p.up -= 18 * dt
+      if (!p.smoke) p.up -= 18 * dt
       p.h += dt * p.up
       if (p.h < 0.05) {
         p.h = 0.05
@@ -74,17 +112,26 @@ function debris(scene) {
         p.vx = -speed
       }
       transform.position.set(p.x, p.h, p.y)
-      transform.rotation.set(0, -p.a, p.up * 0.14)
-      transform.scale.set(p.width * 3, p.width, p.width)
+      transform.rotation.set(p.shard || p.chunk ? p.life * 13 : 0, -p.a, p.up * 0.14)
+      transform.scale.set(p.width * (p.shard ? 1.6 : 3), p.shard ? 0.014 : p.width, p.width)
+      if (p.smoke) {
+        const size = Math.sin((p.life * Math.PI) / 0.46) * 0.245
+        transform.scale.setScalar(size)
+        transform.rotation.x = p.life * 4
+      }
       transform.updateMatrix()
-      parts.setMatrixAt(i, transform.matrix)
-      parts.setColorAt(i, tint.setHex(p.color))
+      const batch = p.smoke ? fumes : parts
+      batch.setMatrixAt(batch.count, transform.matrix)
+      batch.setColorAt(batch.count++, tint.setHex(p.color))
     })
-    parts.instanceMatrix.needsUpdate = true
-    if (parts.instanceColor) parts.instanceColor.needsUpdate = true
+    for (const batch of [parts, fumes]) {
+      batch.instanceMatrix.needsUpdate = true
+      if (batch.instanceColor) batch.instanceColor.needsUpdate = true
+    }
   }
   return {
     burst,
+    smoke,
     tick,
     reset() {
       bits = []
@@ -100,12 +147,12 @@ export function roadView(game) {
     : new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 88)
   const road = bridge(scene, game.map, driving)
   const fx = debris(scene)
-  const lark = vehicle('Lark')
+  const lark = vehicle('Lark', !driving)
   scene.add(lark.group)
   const driver = rider(lark.group, driving ? 'Rook' : 'Bruno')
-  const passenger = driving ? null : rider(scene, 'Rook')
+  const passenger = driving ? null : rider(lark.group, 'Rook')
   const rivals = game.enemies.map(() => {
-    const car = vehicle('Regent')
+    const car = vehicle('Regent', true)
     scene.add(car.group)
     return { ...car, gunner: rider(car.group, 'Vince') }
   })
@@ -139,7 +186,7 @@ export function roadView(game) {
       cam.aspect = aspect
       cam.fov = clamp(54 / aspect, 54, 84)
     } else {
-      cam.top = Math.max(5.6, 8 / aspect)
+      cam.top = Math.max(6.75, 8 / aspect)
       cam.bottom = -cam.top
       cam.right = cam.top * aspect
       cam.left = -cam.right
@@ -184,7 +231,7 @@ export function roadView(game) {
       $('timer').textContent = left.toFixed(1) + ' s'
       $('timer').classList.toggle('urgent', left < 7)
     } else {
-      $('gun').textContent = 'Pearl & Onyx'
+      $('gun').textContent = p.reload ? 'Reloading · ' + p.reload.toFixed(1) + ' s' : 'Pearl & Onyx'
       updateAmmo(p)
       $('charge').value = game.slowRemaining / game.difficulty.bulletTime
       $('recovery').value = 1 - p.dodgeCool / duckCooldown
@@ -218,6 +265,13 @@ export function roadView(game) {
       const [x, y] = pointer.pad
         ? pixel({ x: p.x + Math.cos(p.yaw) * 3.1, y: p.y + Math.sin(p.yaw) * 3.1 })
         : [pointer.x, pointer.y]
+      if (p.reload) {
+        hud.beginPath()
+        hud.arc(x, y, 19, -Math.PI / 2, Math.PI * (1.5 - (2 * p.reload) / reloadSeconds))
+        hud.strokeStyle = golden
+        hud.lineWidth = 3
+        hud.stroke()
+      }
       for (const [dx, dy] of [
         [1, 0],
         [-1, 0],
@@ -239,12 +293,17 @@ export function roadView(game) {
     for (const e of game.events) {
       sound(e.type, slow, (driving ? e.y : e.x) / 9)
       fx.burst(e)
+      if (e.type === 'crash') shake = 0.23
       if (e.type === 'glass' || e.type === 'smash' || e.type === 'playerHit') shake = driving ? 0.28 : 0.095
     }
     game.events.length = 0
     if (game.status !== 'playing') ending += dt
+    if (!driving) {
+      fx.smoke(p.car, dt)
+      for (const e of game.enemies) if (e.active) fx.smoke(e.car, dt)
+    }
     fx.tick(dt, game.speed)
-    road(game.distance)
+    road(game.distance, game.breaches)
     const jiggle = shake * (Math.random() - 0.5)
     shake *= Math.exp(-dt * 9)
     if (driving) {
@@ -257,24 +316,32 @@ export function roadView(game) {
       cam.position.set(0, 27 + jiggle, 15)
       cam.lookAt(0, 0.85, jiggle)
       duck = T.MathUtils.damp(duck, p.duck || !p.alive ? 1 : 0, 31, dt)
-      passenger(p, 0.42 - duck * 0.52, dt, duck * 0.53)
+      lark.damage(p.car)
+      const reloading = Math.sin((Math.PI * p.reload) / reloadSeconds)
+      passenger(p, 0.42 - duck * 0.44, dt, duck * 0.53 + reloading * 0.27)
       game.enemies.forEach((e, i) => {
         const car = rivals[i]
         car.group.visible = e.active
         if (!e.active) return
-        car.group.position.set(e.x + 0.15, 0, e.lane * 3.56)
+        const body = e.car
+        car.group.position.set(body.x, body.height, body.y)
+        car.group.rotation.set(body.roll, -body.heading, body.pitch, 'YZX')
+        car.damage(body)
         car.roll(dt * (game.speed + e.vx))
-        const fall = e.alive ? 0 : Math.min(1, (game.time + ending - e.down) * 3.5)
+        // The hips stay on the inside of the door as the gunman folds
+        // back into the cabin. The whole pose travels with the wreck.
+        const fall = e.alive ? 0 : T.MathUtils.smoothstep(game.time + ending - e.down, 0, 0.37)
         car.gunner(
           {
             ...e,
-            x: -0.15 - 0.3 * Math.cos(e.yaw),
-            y: -e.lane * 1.08 - 0.3 * Math.sin(e.yaw),
+            x: -0.15,
+            y: -e.lane * (0.69 - 0.38 * fall),
             gun: e.alive ? e.gun : null,
           },
-          0.64 - fall * 0.67,
+          0.57 - 0.37 * fall,
           dt,
-          0.29 + fall * 0.82,
+          0,
+          -e.lane * (0.63 - 1.55 * fall),
         )
       })
     }

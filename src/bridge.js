@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { builder, canvasMap, plane, halo, sun } from './geometry.js'
 import { model, person } from './assets.js'
+import { coachwork } from './coachwork.js'
 
 // A rolling strip keeps the camera, shadows and playable space close to the origin.
 function span(width, dawn) {
@@ -39,19 +40,33 @@ function span(width, dawn) {
       b.box(x, edge + side * 0.11, 0.13, 0.97, 0.22, 0.26, 0xaaa092)
     }
     const z = edge + side * 1.11
-    b.box(0, z, 0.39, 16, 0.47, 0.6, 0x292e3c)
-    for (const y of [0.84, 1.18]) b.box(0, z, y, 16, 0.13, 0.12, 0x786455)
-    for (let x = -8; x < 8; x += 1) b.box(x, z, 0.92, 0.09, 0.09, 0.65, 0x353848)
+    // Only the chase needs independently breakable lengths of railing.
+    const section = (x) => {
+      if (dawn) return [group, b]
+      const chunk = new T.Group()
+      chunk.userData = { side, x }
+      group.add(chunk)
+      return [chunk, builder()]
+    }
+    for (let x = -7; x < 8; x += 2) {
+      const [chunk, rail] = section(x)
+      rail.box(x, z, 0.39, 2, 0.47, 0.6, 0x292e3c)
+      for (const y of [0.84, 1.18]) rail.box(x, z, y, 2, 0.13, 0.12, 0x786455)
+      for (const dx of [-1, 0]) rail.box(x + dx, z, 0.92, 0.09, 0.09, 0.65, 0x353848)
+      if (!dawn) chunk.add(rail.bake())
+    }
     for (const x of [-4, 4]) {
       const u = x + side * 1.6
       const v = edge + side * 0.65
-      b.tube(u, v, 1.55, 0.064, 3, 0x292e3b)
-      b.tube(u, v, 0.52, 0.153, 0.68, 0x343143)
-      b.tube(u, v, 2.98, 0.24, 0.15, 0xc79955)
-      b.tube(u, v, 3.27, 0.185, 0.55, 0xffdfa2, 'glow')
-      b.tube(u, v, 3.6, 0.24, 0.12, 0x39313a)
-      halo(group, u, v, 3.25, 2.9, 2.9, 0xffae55, 0.91)
-      halo(group, u, v - side * 1.64, 0.022, 5, 6, 0xff973a, 0.54)
+      const [lamp, post] = section(u)
+      post.tube(u, v, 1.55, 0.064, 3, 0x292e3b)
+      post.tube(u, v, 0.52, 0.153, 0.68, 0x343143)
+      post.tube(u, v, 2.98, 0.24, 0.15, 0xc79955)
+      post.tube(u, v, 3.27, 0.185, 0.55, 0xffdfa2, 'glow')
+      post.tube(u, v, 3.6, 0.24, 0.12, 0x39313a)
+      halo(lamp, u, v, 3.25, 2.9, 2.9, 0xffae55, 0.91)
+      halo(lamp, u, v - side * 1.64, 0.022, 5, 6, 0xff973a, 0.54)
+      if (!dawn) lamp.add(post.bake())
       for (let j = 0; j < 165; j++) {
         const dx = Math.random() * 8 - 4
         b.box(
@@ -67,10 +82,13 @@ function span(width, dawn) {
       }
     }
     for (const x of [-8, 0]) {
-      b.box(x, z, 1.4, 0.45, 0.48, 2.8, 0x263344)
-      for (const s of [-1, 1]) b.box(x + s * 2, z, 1.69, 4.55, 0.25, 0.22, 0x435164, 'wood', 0, 0, -s * 0.49)
-      b.box(x, z, 2.83, 0.54, 0.54, 0.09, 0xb48354)
-      b.box(x, z, 2.92, 0.26, 0.26, 0.11, 0xf48445, 'glow')
+      const [truss, steel] = section(x)
+      steel.box(x, z, 1.4, 0.45, 0.48, 2.8, 0x263344)
+      for (const s of [-1, 1])
+        steel.box(x + s * 2, z, 1.69, 4.55, 0.25, 0.22, 0x435164, 'wood', 0, 0, -s * 0.49)
+      steel.box(x, z, 2.83, 0.54, 0.54, 0.09, 0xb48354)
+      steel.box(x, z, 2.92, 0.26, 0.26, 0.11, 0xf48445, 'glow')
+      if (!dawn) truss.add(steel.bake())
     }
   }
   group.add(b.bake())
@@ -105,8 +123,17 @@ export function bridge(scene, map, driving) {
   finish.rotation.order = 'YXZ'
   if (driving) finish.rotation.y = -Math.PI / 2
   scene.add(finish)
-  return (distance) => {
-    tiles.forEach((g, i) => (g.position.x = (i - 1) * 16 - (distance % 16)))
+  return (distance, breaches = []) => {
+    tiles.forEach((g, i) => {
+      g.position.x = (i - 1) * 16 - (distance % 16)
+      if (driving) return
+      for (const piece of g.children) {
+        const { side, x } = piece.userData
+        if (!side) continue
+        const worldX = distance + g.position.x + x
+        piece.visible = !breaches.some((b) => b.lane === side && Math.abs(worldX - b.distance) < 3.3)
+      }
+    })
     finish.position.x = map.length - distance
   }
 }
@@ -137,26 +164,30 @@ export function tollBooth() {
   return o
 }
 
-export function vehicle(name) {
+export function vehicle(name, breakable = false) {
   const group = new T.Group(),
     car = model(name),
-    wheels = []
+    wheels = [],
+    lamps = new Map()
   group.add(car)
   car.traverse((o) => {
-    if (/^(Front|Rear)[LR]/.test(o.name)) wheels.push(o)
+    if (/^(Front|Rear)[LR](001)?$/.test(o.name)) wheels.push(o)
   })
   halo(group, 0, 0, 0.012, 6.3, 4, 0x030415, 1, true, false)
   halo(group, 0, 0, 0.018, 6.1, 3.6, 0x030415, 1, true, false)
   for (const s of [-1, 1]) {
     const h = name === 'Lark' ? 0.93 : 1.01
-    halo(group, 2.11, s * 0.64, h, 1.95, 1.95, 0xffc060, 0.85)
-    halo(group, 2.11, s * 0.64, h, 0.63, 0.62, 0xfff5bb, 1)
-    halo(group, 4.6, s * 0.74, 0.027, 7.6, 2.45, 0xffc87b, 0.51)
+    lamps.set(s, [
+      halo(group, 2.11, s * 0.64, h, 1.95, 1.95, 0xffc060, 0.85),
+      halo(group, 2.11, s * 0.64, h, 0.63, 0.62, 0xfff5bb, 1),
+      halo(group, 4.6, s * 0.74, 0.027, 7.6, 2.45, 0xffc87b, 0.51),
+    ])
     halo(group, -2.65, s * 0.68, 0.035, 2.4, 0.64, 0xff2d0c, 0.6)
     halo(group, -2.04, s * 0.68, 0.88, 0.62, 0.54, 0xff2200, 0.88)
   }
   return {
     group,
+    damage: breakable ? coachwork(car, name === 'Regent', lamps) : null,
     roll(distance) {
       for (const w of wheels) w.rotateZ(-distance / 0.405)
     },
@@ -167,18 +198,30 @@ export function rider(parent, name) {
   const rig = person(name)
   rig.base.scale.setScalar(0.86)
   parent.add(rig.base)
-  const seated = ['ThighL', 'ThighR'].map((b) => rig.bones[b]).filter(Boolean)
-  const rest = seated.map((b) => b.quaternion.clone())
-  return (a, height, dt, slump = 0) => {
-    rig.base.rotation.x = 0
-    rig.base.rotation.z = 0
-    rig.update({ ...a, alive: true }, dt)
-    rig.base.rotation.order = 'YXZ'
-    rig.base.rotation.x = slump
-    rig.base.position.y = height
-    seated.forEach((b, i) => {
-      b.quaternion.copy(rest[i])
-      b.rotateX(-Math.PI / 2)
-    })
+  // All the legs and the hanging coat tails are below the door line.
+  // Exclude their rigid faces from this instance's draw, keeping the original
+  // standing mesh and animation tracks intact for the on-foot levels.
+  rig.body.traverse((mesh) => {
+    if (!mesh.isSkinnedMesh) return
+    const { geometry, skeleton } = mesh
+    const { skinIndex } = geometry.attributes
+    const hidden = skeleton.bones.map((b) => /^(Thigh|Shin|Foot|Coat)/.test(b.name))
+    const indices = geometry.index?.array ?? Array.from({ length: skinIndex.count }, (_, i) => i)
+    const torso = new T.BufferGeometry()
+    for (const [key, attr] of Object.entries(geometry.attributes)) torso.setAttribute(key, attr)
+    torso.setIndex(Array.from(indices).filter((i) => !hidden[skinIndex.getX(i)]))
+    mesh.geometry = torso
+  })
+  const tilt = new T.Quaternion()
+  const axis = new T.Vector3(1, 0, 0)
+  const hip = new T.Vector3()
+  return (a, height, dt, slump = 0, lean = 0) => {
+    rig.base.quaternion.identity()
+    rig.update({ ...a, alive: true, reload: 0 }, dt)
+    // Tilt about the seat, independent of where the weapon is pointing.
+    rig.base.rotateX(slump)
+    rig.base.quaternion.premultiply(tilt.setFromAxisAngle(axis, lean))
+    hip.set(0, 0.76, 0).applyQuaternion(rig.base.quaternion)
+    rig.base.position.set(a.x, height + 0.76, a.y).sub(hip)
   }
 }

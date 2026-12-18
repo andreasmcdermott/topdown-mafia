@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game, STEP, dist, difficulties } from '../src/sim.js'
 import { freight } from '../src/freight.js'
-import { Crossing, Escape, river, getaway } from '../src/road.js'
+import { Crossing, Escape, river, getaway, reloadSeconds } from '../src/road.js'
 
 test('terminal patrols and the two routes into dispatch are navigable', () => {
   const g = new Game(1929, 'Hard', freight)
@@ -115,6 +115,53 @@ test('a single exposed hit ends River Run, ducking blocks fire, bullet time slow
   assert.ok(g.events.some((e) => e.type === 'playerHit'))
 })
 
+test('River Run reloads both magazines repeatedly on game time and allows ducking during the reload', () => {
+  const g = new Crossing({ ...river, waves: [] }, 'Hard')
+  const p = g.player
+  for (let mag = 1; mag <= 3; mag++) {
+    for (let i = 0; i < 4 / STEP && p.ammo; i++) g.tick({ fire: true })
+    assert.equal(g.fired, 16 * mag)
+    assert.equal(p.ammo, 0)
+    assert.equal(p.reload, reloadSeconds)
+    assert.equal(p.side, 1)
+    g.tick({ fire: true, dodge: true })
+    assert.ok(p.duck)
+    for (let i = 0; i < 0.5 / STEP; i++) g.tick({ fire: true, slow: true })
+    assert.ok(p.reload > reloadSeconds - 0.2)
+    assert.equal(g.fired, 16 * mag)
+    for (let i = 0; i < 2 / STEP && p.reload; i++) g.tick({})
+    assert.equal(p.ammo, 16)
+    assert.equal(p.reload, 0)
+  }
+  assert.equal(g.events.filter((e) => e.type === 'reload').length, 3)
+  assert.equal(g.events.filter((e) => e.type === 'ready').length, 3)
+})
+
+test('hits on glass, metal, and headlamps persist per car without killing the gunman', () => {
+  const g = new Crossing(river, 'Hard')
+  const e = g.enemies[0]
+  g.tick({})
+  const strike = (x) => g.advance({ x: e.car.x + x, y: -2, vx: 0, vy: -31, player: true }, 0.05)
+  assert.equal(strike(-1.2), false)
+  assert.equal(g.events.at(-1).type, 'glass')
+  assert.equal(strike(-1.2), false)
+  assert.equal(g.events.at(-1).type, 'metal')
+  assert.equal(strike(1.87), false)
+  assert.equal(g.events.at(-1).type, 'glass')
+  assert.deepEqual([...e.car.broken], ['side1', 'lamp1'])
+  assert.equal(e.car.holes.length, 3)
+  assert.equal(g.enemies[1].car.holes.length, 0)
+  assert.equal(g.hits, 0)
+  assert.ok(e.alive)
+  g.tick({ dodge: true })
+  assert.equal(g.advance({ x: 0.1, y: -1.2, vx: 0, vy: 31, player: false }, 0.03), false)
+  assert.ok(g.player.car.broken.has('front'))
+  assert.ok(g.player.alive)
+  const retry = new Crossing(river, 'Hard')
+  assert.equal(retry.player.car.broken.size, 0)
+  assert.equal(retry.enemies[0].car.holes.length, 0)
+})
+
 test('six moving gunmen can be shot, each at most once, with the starting pair', () => {
   const g = new Crossing(river, 'Hard')
   for (let i = 0; i < 25 / STEP && g.status === 'playing'; i++) {
@@ -125,17 +172,23 @@ test('six moving gunmen can be shot, each at most once, with the starting pair',
   }
   assert.equal(g.status, 'won')
   assert.equal(g.hits, 6)
+  assert.equal(g.breaches.length, 6)
+  assert.equal(g.events.filter((e) => e.type === 'crash').length, 6)
+  for (const e of g.enemies) {
+    assert.ok(e.car.wrecked)
+    assert.ok(e.car.y * e.lane > river.halfWidth)
+    assert.ok(!e.active)
+  }
   assert.equal(g.fired, 16 - g.player.ammo)
   assert.ok(g.fired >= g.hits)
 })
 
-test('toll booths block shots and crossing is survivable with empty pistols at every difficulty', () => {
+test('toll booths block shots and crossing is survivable without firing at every difficulty', () => {
   for (const difficulty of Object.keys(difficulties)) {
     const g = new Crossing(river, difficulty)
-    g.player.ammo = 0
     let covered = false
     for (let i = 0; i < 25 / STEP && g.status === 'playing'; i++) {
-      g.tick({ fire: true, dodge: g.enemies.some((e) => e.active && e.aim > 0.8) })
+      g.tick({ dodge: g.enemies.some((e) => e.active && e.aim > 0.8) })
       if (!covered && Math.abs(g.booths[0].x) < 0.15) {
         covered = true
         assert.equal(g.advance({ x: 0, y: 0, vx: 0, vy: -31, player: true }, 0.12), false)

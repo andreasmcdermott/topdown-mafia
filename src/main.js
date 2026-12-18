@@ -124,7 +124,7 @@ function guide(map) {
   $('manual').querySelector('p:last-child').textContent = drive
     ? 'Reach Port Mercy before time runs out. The clock starts on acceleration. Crashes cost speed.'
     : road
-      ? 'Survive the crossing. Duck as the warning ring turns red. You can’t shoot while ducking. Make your 16 rounds count.'
+      ? 'Survive the crossing. Duck as the warning ring turns red. You can’t shoot while ducking. Both pistols reload automatically after 16 shots.'
       : 'Vault low cover to dodge fire. Pillars and shelves stop bullets. Release bullet time to recharge. Press H during play to reopen this guide.'
   if (!road) return
   const rows = drive

@@ -11,7 +11,7 @@ A first set of original game miniatures set in the fictional American port of Po
 | Level | Objective | Controls |
 | --- | --- | --- |
 | The Marlowe | Clear 24 guards from the hotel | On foot |
-| River Run | Survive a bridge ambush as a passenger | Aim, fire and use bullet time as on foot. Tap Space or A / Cross to duck. |
+| River Run | Survive a bridge ambush as a passenger | Aim, fire and use bullet time as on foot. Tap Space or A / Cross to duck. The pistols reload automatically. |
 | Freight Terminal | Clear 17 guards from Pier 7 | On foot |
 | The Getaway | Beat the clock on the drive back | Steer with A/D or left stick, accelerate with W or RT, brake with S or LT. |
 
@@ -49,7 +49,7 @@ Press a pad button while the game tab is active so the browser exposes the contr
 - Only guards in the room where a shot was fired hear it. Guards can still see through open doors. Thirteen patrol fixed routes. Eleven hold posts, turning toward local sounds while armed. A question mark means investigation and an exclamation mark means visual contact.
 - Dodging locks in the direction you were moving while leaving aim independent. A dodge covers up to 2.7 metres in 0.32 seconds. You evade hits for the first 0.24 seconds, then become vulnerable as you land. Dodge toward nearby low furniture to vault it and scatter loose items. Rook can stretch the jump to just under four metres if there is space to land. Tall cover and walls still stop him. The bar next to the double chevron fills over 0.85 seconds before you can jump again. All timings use game time.
 - Bullet time slows the simulation to 27% while aiming stays responsive. The stopwatch meter holds two to four real seconds depending on difficulty and refills from empty in six seconds at normal speed. You can spend a partial charge. If it runs out, release Shift or LT / L2 before activating it again. Pausing freezes the meter. A red line signals an imminent enemy shot.
-- Rook starts with 16 rounds in Pearl & Onyx, eight per pistol. The top row tracks Pearl in the right hand and the bottom row tracks Onyx in the left. The Duet shows two red shells, the revolver shows its six chambers, and the Orchestra shows 40 rounds in groups of five. Only guards can reload. Replacing a weapon gives exactly the rounds left in the weapon you take. Unused rounds in the old weapon are discarded. Empty drops do not replenish ammo. If there are no loaded drops, throw your empty weapon to stun a guard and steal theirs.
+- Rook starts with 16 rounds in Pearl & Onyx, eight per pistol. The top row tracks Pearl in the right hand and the bottom row tracks Onyx in the left. The Duet shows two red shells, the revolver shows its six chambers, and the Orchestra shows 40 rounds in groups of five. On foot, only guards can reload. Replacing a weapon gives exactly the rounds left in the weapon you take. Unused rounds in the old weapon are discarded. Empty drops do not replenish ammo. If there are no loaded drops, throw your empty weapon to stun a guard and steal theirs.
 - Nell fires two shots before a 1.75-second reload. Bruno keeps firing in a sweeping pattern while Rook stays in sight. He reloads for 2.45 seconds after 40 rounds. A blue ring fills while a guard reloads. Stuns pause the timer. Taking a weapon before the reload finishes leaves it empty.
 - Each level allows immediate retries. There is no save system or controller remapping.
 

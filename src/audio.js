@@ -168,7 +168,16 @@ export function sound(type, slow = false, pan = 0, vol = 1, event) {
     src.start(now)
     src.stop(now + dur + 0.01)
   }
-  if (type === 'piano') {
+  if (type === 'crash') {
+    sample('shatter', 1, rate * .76, pan, vol * .9)
+    layer(128, 28, .84, .92, 'triangle')
+    layer(4200, 82, .92, 1.1, 'noise')
+    layer(790, 91, .47, .23, 'sawtooth', .035)
+  } else if (type === 'metal') {
+    layer(2450, 680, .155, .24, 'triangle')
+    layer(5600, 320, .22, .87, 'noise')
+    layer(193, 93, .14, .5)
+  } else if (type === 'piano') {
     const step = pianoScale[event.note]
     const octave = Math.round(step / 12)
     const pitch = 2 ** ((step - 12 * octave) / 12)
