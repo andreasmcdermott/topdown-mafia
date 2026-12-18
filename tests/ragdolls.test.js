@@ -20,13 +20,13 @@ function fixture() {
   const game = new Game(),
     scene = new Scene(),
     physics = new Ragdolls(scene, game)
-  function fall(index, x, y, dir, loose = true, pose = {}) {
+  function fall(index, x, y, dir, loose = true, pose = {}, impact = 1) {
     const a = game.actors[index],
       rig = person(a.model)
     Object.assign(a, { x, y, yaw: dir + Math.PI, ...pose })
     scene.add(rig.base)
     rig.update(a, 0.125)
-    game.kill(a, dir)
+    game.kill(a, dir, impact)
     const hit = game.events.at(-1)
     const body = physics.add(rig, a, hit, loose)
     return { body, rig }
@@ -451,5 +451,97 @@ test('a shot in bullet time can pocket a ball without stopping the projectile', 
   assert.ok(ball.pocketed)
   assert.equal(ball.pocket.z, z - ball.table.halfDepth)
   assert.equal(p.ammo, 15)
+  physics.dispose()
+})
+
+test('a shotgun fall keeps the head close to the captured neck pose on all three rigs', () => {
+  const { physics, fall } = fixture()
+  const entries = [
+    fall(0, 6, 17, Math.PI, true, { dodge: 0.07, dodgeDir: 0, vx: 3 }, 2.4),
+    fall(1, 6, 14, -Math.PI / 2, false, { stun: 1 }, 2.4),
+    fall(2, 9, 16, -1, true, {}, 2.4),
+  ]
+  const start = entries.map(({ rig }) => rig.bones.Head.quaternion.clone())
+  const maximum = [0, 0, 0]
+  for (let i = 0; i < 400; i++) {
+    physics.tick(STEP)
+    entries.forEach(({ rig }, j) => {
+      maximum[j] = Math.max(maximum[j], start[j].angleTo(rig.bones.Head.quaternion))
+    })
+  }
+  physics.dispose()
+  assert.ok(maximum.every((a) => a < 0.5), 'peak neck deflection in radians ' + maximum)
+})
+
+test('shoulders give under a shotgun hit without spinning around the torso', () => {
+  const { physics, fall } = fixture()
+  const arms = []
+  for (let i = 0; i < 3; i++) {
+    const { rig } = fall(i, 3 + i * 3, 16, i * 2.2, false, {}, 2.4)
+    for (const bone of [rig.bones.ArmL, rig.bones.ArmR])
+      arms.push({ bone, initial: bone.quaternion.clone(), peak: 0 })
+  }
+  for (let i = 0; i < 320; i++) {
+    physics.tick(STEP)
+    for (const arm of arms) arm.peak = Math.max(arm.peak, arm.initial.angleTo(arm.bone.quaternion))
+  }
+  physics.dispose()
+  assert.ok(arms.every((a) => a.peak > 0.05 && a.peak < 1.95), arms.map((a) => a.peak).join(', '))
+})
+
+test('a pillar sheds facing stones, keeps its core as cover and resets on retry', () => {
+  const { physics, game, scene } = fixture()
+  const fixtures = physics.loose.fixtures
+  const [column, rim] = fixtures.columns.entries().next().value
+  const shot = { x: column.x, y: column.y + 1, age: 0, dir: -Math.PI / 2, speed: 30, impact: 2.4 }
+  const size = rim.length
+  assert.equal(game.shot(shot, 0.1), false)
+  assert.equal(rim.length, size - 2)
+  const debris = [...fixtures.moving]
+  assert.equal(debris.length, 2)
+  assert.ok(game.cover.includes(column))
+  assert.ok(!game.clear({ x: column.x, y: column.y + 1 }, { x: column.x, y: column.y - 1 }))
+  for (let i = 0; i < 260; i++) physics.tick(STEP * 2)
+  assert.ok(debris.every((d) => !d.body && d.position.y > 0 && d.position.y < 1.8))
+  assert.equal(fixtures.moving.size, 0)
+  physics.dispose()
+  const fresh = new Ragdolls(scene, game)
+  assert.equal(fresh.loose.fixtures.columns.get(column).length, size)
+  fresh.dispose()
+})
+
+test('piano strikes match the keys, suppress duplicate pellets and release after impact', () => {
+  const { game, physics } = fixture()
+  const [piano, keys] = physics.loose.fixtures.pianos.entries().next().value
+  for (const index of [0, 7, 7, 14]) {
+    const shot = { x: keys[index].position.x, y: piano.y + 1.2, volley: 23, age: 0, dir: -Math.PI / 2, speed: 30 }
+    assert.equal(game.shot(shot, 0.04), false)
+  }
+  assert.deepEqual(game.events.filter((e) => e.type === 'piano').map((e) => e.note), [0, 7, 14])
+  physics.tick(STEP)
+  assert.ok(keys[7].position.y < keys[6].position.y)
+  for (let i = 0; i < 40; i++) physics.tick(STEP)
+  assert.equal(keys[7].position.y, keys[6].position.y)
+  physics.dispose()
+})
+
+test('the lobby bell gives one reward after three separate volleys, ignoring dives and misses', () => {
+  const { game, physics } = fixture()
+  const { fixtures } = physics.loose
+  const { x, z } = fixtures.bell.position
+  const strike = (volley, side = 0, vault = null) =>
+    physics.loose.sweep(x + side, z + 0.5, { x: x + side, y: z - 0.5, volley, vault, dir: -Math.PI / 2 })
+  strike(1, 0, { dodgeDir: 0 })
+  strike(2, 0.3)
+  assert.equal(fixtures.rings, 0)
+  for (let i = 0; i < 7; i++) strike(3)
+  strike(4)
+  assert.ok(fixtures.coins.every((c) => c.hidden))
+  strike(5)
+  strike(6)
+  assert.deepEqual(game.events.filter((e) => e.type === 'bell').map((e) => e.jackpot), [false, false, true, false])
+  assert.ok(fixtures.coins.every((c) => !c.hidden && c.body))
+  for (let i = 0; i < 260; i++) physics.tick(STEP * 2)
+  assert.ok(fixtures.coins.every((c) => !c.body && c.position.y > 0))
   physics.dispose()
 })

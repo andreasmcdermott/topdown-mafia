@@ -10,13 +10,13 @@ The first playable level uses Three.js, Rapier 3D, WebGL 2, Web Audio and the br
 
 The 54 × 30 metre floor has 19 automatic doors. Start in the quiet lobby and head north through the lounge or east through the billiard hall. The cloakroom, office, cellar and vault each have one guard. The card room has three. The grand ballroom and supper club each have four, split between patrols and fixed posts. The minimap fades if it covers a nearby guard.
 
-**Local development** uses Node.js 22.12+ and npm. Run `npm ci` once and `npm run dev` to start Vite. Open the loopback URL printed in the terminal. **For offline play**, run `npm run build` and open [dist/index.html](dist/index.html) directly in a desktop browser. The build embeds the art, code, fonts and license notices. Headphones or speakers are optional.
+**Local development** uses Node.js 22.12+ and npm. Run `npm ci` once and `npm run dev` to start Vite. Open the loopback URL printed in the terminal. **For offline play**, run `npm run build` and open [dist/index.html](dist/index.html) directly in a desktop browser. The build embeds the art, audio, code, fonts and license notices. Headphones or speakers are optional.
 
 | Action | Mouse and keyboard | Standard gamepad |
 | --- | --- | --- |
 | Move | WASD | Left stick |
 | Aim | Mouse | Right stick |
-| Fire | Click or hold the left button | RT / R2 |
+| Fire / swing | Click or hold the left button | RT / R2 |
 | Dodge / vault | Move with WASD and tap Space | Tilt the left stick and tap A / Cross |
 | Slow time | Hold Shift | Hold LT / L2 |
 | Throw to stun | Right click | RB / R1 |
@@ -25,6 +25,8 @@ The 54 × 30 metre floor has 19 automatic doors. Start in the quiet lobby and he
 | Restart | Backspace | Y / Triangle |
 | Menu | W and S or arrows, Enter, Esc | D-pad or left stick, A / Cross, B / Circle |
 
+The sliders icon on the title screen and **Settings** on the pause menu control difficulty, music, effects and guard callouts. Use the mouse or select a row and adjust it with the left and right arrow keys or D-pad. The speaker icon mutes all sound. Settings are remembered when browser storage is available.
+
 Press a pad button while the game tab is active so the browser exposes the controller. Standard mapping is assumed. If the browser blocks audio until interaction, click the page. If controls disconnect during a round the game pauses.
 
 - Doors slide open for either side and close after everyone moves away. Tables, desks, sofas and the bar block walking. Both sides can see, shoot and throw over them. Pillars, shelving, the piano, tall planters, shipping crates, walls and closed doors block sight, shots and throws. Planters and crates can break.
@@ -32,14 +34,61 @@ Press a pad button while the game tab is active so the browser exposes the contr
 - Move close while the gold ring is visible and press E or X / Square to steal the guard’s weapon. A loaded weapon on a stunned guard takes priority over your throw on the floor. Your thrown weapon stays where it landed. The guard recovers unarmed and can still attack up close.
 - Only guards in the room where a shot was fired hear it. Guards can still see through open doors. Thirteen patrol fixed routes. Eleven hold posts, turning toward local sounds while armed. A question mark means investigation and an exclamation mark means visual contact.
 - Dodging locks in the direction you were moving while leaving aim independent. A dodge covers up to 2.7 metres in 0.32 seconds. You evade hits for the first 0.24 seconds, then become vulnerable as you land. Dodge toward nearby low furniture to vault it and scatter loose items. Rook can stretch the jump to just under four metres if there is space to land. Tall cover and walls still stop him. The gold bar beneath Dodge fills over 0.85 seconds before you can jump again. All timings use game time.
-- Bullet time slows the simulation to 27% while aiming stays responsive. There is no meter. A red line signals an imminent enemy shot.
+- Bullet time slows the simulation to 27% while aiming stays responsive. The meter holds two to four real seconds depending on difficulty and refills from empty in six seconds at normal speed. You can spend a partial charge. If it runs out, release Shift or LT / L2 before activating it again. Pausing freezes the meter. A red line signals an imminent enemy shot.
 - Rook starts with 16 rounds in Pearl & Onyx, eight per pistol. The Duet holds two shots and the Orchestra holds 40. Only guards can reload. Replacing a weapon gives exactly the rounds left in the weapon you take. Unused rounds in the old weapon are discarded. Empty drops do not replenish ammo. If there are no loaded drops, throw your empty weapon to stun a guard and steal theirs.
 - Nell fires two shots before a 1.75-second reload. Bruno keeps firing in a sweeping pattern while Rook stays in sight. He reloads for 2.45 seconds after 40 rounds. A blue ring fills while a guard reloads. Stuns pause the timer. Taking a weapon before the reload finishes leaves it empty.
-- The level is a single encounter with immediate retries. There is no save system or controller remapping. The vehicles are scenery. The title screen features the Regent.
+- The level is a single encounter with immediate retries. There is no save system or controller remapping. The vehicles are scenery. The title screen features the Regent. [See the River Run chase concept and level notes](LEVELS.md).
+
+### Close quarters
+
+[Watch a staged revolver theft, a dodge and a bat strike](previews/CloseQuarters.mp4)
+
+- **Vince** wears a cream bowler and a blue suit. Look for him at the north end of the lounge. His revolver holds six rounds and fires quick, individually aimed bullets. When he reloads, all six cases come out together. It takes him 2.1 seconds. If you take the revolver you get the remaining rounds.
+- **Slug** wears a rust coat and carries a baseball bat. He patrols the Long Bar, Grand Ballroom, Supper Club and Card Room. He runs around obstacles and commits to the red arc when he winds up. Dodge out of the arc, interrupt him with a throw, or keep a desk between you. Take his bat and use the fire button to swing. One swing can hit several guards within 1.55 metres. You can also throw and recover the bat.
+- **Duet** fires seven pellets over a 12° arc. The two-shell limit is unchanged.
+- **Accuracy** on pause and at the end of a run counts firearm discharges that hit at least one guard. Each shotgun blast counts once, even when it takes down several guards. Each round of automatic fire counts individually. Throws, dry fires, melee and friendly fire by guards are excluded. A dash means no shots fired. Restarting clears the stats.
+
+The new costumes use Bruno’s and Rook’s rigs with new colors. The revolver and bat are built in Three.js in `src/arms.js`. The revolver uses a lower-pitched pistol recording with a synthesized tail.
+
+### Difficulty
+
+Click **Difficulty** on the title screen or in Settings to cycle through the modes. With the keyboard or gamepad, select the row and use left or right. Hard keeps the original timing and is the default. Changing difficulty while paused preserves the current charge percentage and each guard’s aiming progress.
+
+| Mode | Bruno aims | Nell aims | Vince aims | Slug winds up | Bullet time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Easy | 1.35 s | 1.50 s | 1.40 s | 0.62 s | 4 s |
+| Medium | 1.00 s | 1.15 s | 1.05 s | 0.48 s | 3 s |
+| Hard | 0.70 s | 0.82 s | 0.75 s | 0.36 s | 2 s |
+
+Aim times start once the guard is facing Rook. Bruno keeps firing at the same rate once he starts a burst. One hit still kills on every difficulty.
+
+### Sound and callouts
+
+[Gunfire preview](previews/Marlowe.mp3) · [Impact sounds with No Good Layabout](previews/Impacts.mp3) · [Credits, licenses and source recordings](audio/CREDITS.txt)
+
+The score cycles through “Hard Boiled”, “No Good Layabout” and “Bass Walker” by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The playlist starts after the first interaction and continues across retries. Choose **Next track** in Settings to skip ahead. Tracks are trimmed, level matched and compressed. Bullet time softens the jazz and slows gunfire. Each weapon cycles between three mixes of CC0 recordings. The Tommy gun uses a Carl Gustav M45 layered with a 1911.
+
+CC0 effects distinguish breaking glass, splintering crates, ceramic planters, bullet strikes on wood and masonry, stuns, body hits and falls. Rook gets a heavier impact sound when hit.
+
+Pistols and Orchestra eject spinning brass on every shot. The Duet ejects both shells when opened after the second shot. Casings bounce and ring on the floor, with the last 192 kept for the round. Guards may show a short speech bubble on sight. Only one bubble appears at a time, with three seconds between callouts and at most one per guard. There are no voice recordings.
+
+### Damage and hidden interactions
+
+[Watch the 13-second staged gameplay preview with sound](previews/HouseSpecials.mp4)
+
+[Watch pottery, blood and brass in the lobby](previews/ParticlePhysics.mp4)
+
+Vase fragments, sparks and casings bounce off walls, closed doors and furniture. Blood splashes against walls and runs down to the floor. Debris can land on a desk or fall off a crate when it breaks. Open doorways let particles through.
+
+Bullets leave holes on the [vertical faces of walls and pillar shafts](previews/BulletHoles.jpg). The overhead camera hides some marks on the far sides. The outer stones of each pillar can fly off and bounce across the floor. The central shaft keeps blocking movement, shots and sight. The most recent 420 bullet holes remain until the round resets.
+
+All three pianos play notes across two octaves. Aim along the keyboard or try a shotgun chord. The samples come from Alexander Holm’s [Salamander Grand Piano](https://github.com/Tonejs/audio/tree/master/salamander), trimmed, faded and repitched under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+The lobby bell rings when shot. Three separate hits release a shower of coins, once per round. The coins are decorative. A shotgun volley counts as one ring.
 
 [Watch the billiard balls bank and drop](previews/Billiards.mp4) · [Watch Rook vault the office desk and pool table](previews/Vault.mp4) · [Watch Bruno clear the bar and reload](previews/Glass.mp4) · [Watch the staged slow-motion ragdoll demo](previews/Ragdolls.mp4) · [See the desk, billiard hall and bar impacts](previews/Impacts.mp4)
 
-When Rook or a guard falls, the active pose transfers to 11 rigid bodies. The pistols give a light push, the Orchestra knocks characters farther back, and the Duet can lift them off their feet. Each fall gets one capped push in the direction of impact, combined with the character’s own movement. Hats can tumble away independently. Bodies stay in the scene for the round and leave paths and pickups accessible. The retry screen appears after 1.32 seconds. Backspace can still restart immediately.
+When Rook or a guard falls, the active pose transfers to 11 rigid bodies. Damped joints limit head and shoulder rotation and let elbows relax into a slight bend. Blood spray follows the shot direction, with more droplets from heavy hits. The pistols give a light push, the Orchestra knocks characters farther back, and the Duet can lift them off their feet. Each fall gets one capped push in the direction of impact, combined with the character’s own movement. Hats can tumble away independently. Bodies stay in the scene for the round and leave paths and pickups accessible. The retry screen appears after 1.32 seconds. Backspace can still restart immediately.
 
 Try holding Shift and firing across the lobby desk. Papers flutter away and the candle goes out as it tips. Playing cards, bottles and billiard balls also react to nearby shots and falling bodies. A graze can tip a bottle. A direct hit or a hard landing shatters it. The bottles on shelves can break while the shelves continue to block shots. Loose objects do not block shots, movement or sight. Restarting puts everything back in place.
 
@@ -47,13 +96,15 @@ Both tables in the Billiard Hall have four corner pockets and two side pockets. 
 
 ### Development and verification
 
+`src/particles.js` checks the path of each particle through 3D scenery every frame, using the same furniture heights as the ragdolls. Small particles skip collisions with each other. The renderer keeps up to 1,400 active effects, 1,200 settled fragments and 192 casings.
+
 `src/loose.js` simulates tabletop props in the ragdoll world. Shots use an approximate height band and a small radius around each prop. Props sleep once settled. `src/billiards.js` shares the cushion and pocket layout with the renderer and handles rolling and rebounds at each physics step. `src/glass.js` handles hard contacts and scatters 15 shards per bottle. It keeps the most recent 240 pieces and releases their physics bodies once they settle. `src/propview.js` draws them with shared instanced meshes.
 
 The original GLBs are read directly. At load time the renderer batches the skinned material groups with vertex colors. It blends idle and run, poses the arms for aiming, and substitutes the active prop. Static furniture is batched, and impact fragments and floor decals use capped instance pools.
 
 - `src/level.js` defines rooms, collision shapes, doors and routes. `src/sim.js` contains the 120 Hz gameplay simulation, including pathfinding, line of sight and finite projectiles.
 - `src/ragdolls.js` runs Rapier at 120 Hz of game time. Simplified colliders approximate the furniture, walls, sliding doors and floor. The hands and feet follow the lower limbs, and the coats follow the hips. Clothing and hat brims can occasionally clip. `src/hat.js` separates the hats from the existing skinned geometry in memory.
-- `src/main.js` owns controls and menu flow. `src/assets.js`, `geometry.js`, `street.js`, `gameview.js`, `hotel.js` and `effects.js` handle rendering. `src/audio.js` synthesizes the sounds.
+- `src/main.js` owns controls and menu flow. `src/assets.js`, `geometry.js`, `street.js`, `gameview.js`, `hotel.js`, `effects.js` and `casings.js` handle rendering. `src/audio.js` mixes recorded weapons, synthesized effects and music.
 - `npm test` runs the deterministic simulation checks, including a complete level clear. `npm run test:browser` builds the offline file and runs Playwright in installed Chrome. The gamepad test uses synthetic standard-mapped inputs. Screenshots go to `.playwright/`.
 - The embedded typefaces are Bodoni Moda and Barlow Condensed under the SIL Open Font License. Three.js is MIT licensed. Rapier is distributed under Apache 2.0, with WebAssembly embedded in the offline file.
 

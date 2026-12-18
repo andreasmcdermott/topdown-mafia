@@ -192,8 +192,8 @@ function decorate(b, r) {
     box(x, z, 0.11, w, d, 0.22, ink)
     tube(x, z, 0.93, 0.36, 1.72, 0x40464b)
     for (const y of [0.23, 0.34, 1.55, 1.65]) tube(x, z, y, 0.4, 0.075, brass, 'gold')
-    box(x, z, 1.8, 0.85, 0.85, 0.181, walnut)
-    box(x, z, 1.91, 0.63, 0.63, 0.043, 0xedbc75, 'glow')
+    box(x, z, 1.8, 0.51, 0.51, 0.181, walnut)
+    box(x, z, 1.91, 0.496, 0.496, 0.043, 0xedbc75, 'glow')
   } else if (kind === 'sofa') {
     box(x, z, 0.29, w, d, 0.51, walnut)
     const back = r.back
@@ -284,8 +284,10 @@ function decorate(b, r) {
   } else if (kind === 'piano') {
     box(x, z, 0.71, w, d, 1.36, ink)
     box(x, z, 1.406, w + 0.079, d + 0.078, 0.069, 0x55322b)
-    for (let i = 0; i < 23; i++)
-      box(x - 0.79 + i * 0.072, z + 0.82, 1.05, 0.06, 0.27, 0.069, i % 3 ? 0xd6c4a7 : ink)
+    box(x, z + d / 2 + 0.14, 0.983, 1.87, 0.34, 0.072, walnut)
+    for (let i = 0; i < 14; i++)
+      if (![2, 6].includes(i % 7))
+        box(x + (i - 6.5) * 0.116, z + d / 2 + 0.064, 1.14, 0.057, 0.153, 0.072, ink)
   } else {
     box(x, z, 0.52, w - 0.16, d - 0.14, 1.024, walnut)
     box(x, z, 0.24, w, d, 0.053, bronz)
@@ -305,19 +307,23 @@ export function hotel(scene, game) {
   const k = sun(scene, cx - 6, 25, cy - 5, 1.94, Math.hypot(bounds.right - cx, bounds.bottom - cy) + 1)
   k.target.position.set(cx, 0, cy)
   const props = new Map(),
+    masonry = builder(),
     b = builder()
   for (const r of game.solid) {
     const movable = isFinite(r.hp)
-    const bucket = movable ? builder() : b
+    const structural = r.kind === 'column' || r.kind === 'wall'
+    const bucket = movable ? builder() : structural ? masonry : b
     decorate(bucket, r)
+    let shadowParent = scene
     if (movable) {
       const o = bucket.bake()
       // Keep breakable shipping crates visibly taller than table surfaces.
       if (r.kind === 'crate') o.scale.y = 1.36
       props.set(r.x + ':' + r.y, o)
       scene.add(o)
+      shadowParent = o
     }
-    if (r.kind !== 'wall') halo(scene, r.x, r.y, 0.012, r.w + 1.69, r.h + 1.43, 0x050206, 0.94, true, false)
+    if (r.kind !== 'wall') halo(shadowParent, r.x, r.y, 0.012, r.w + 1.69, r.h + 1.43, 0x050206, 0.94, true, false)
     if (['desk', 'bar', 'rugTable', 'column'].includes(r.kind))
       halo(scene, r.x, r.y, 0.016, 5, 4.8, 0xff822c, 0.48)
   }
@@ -342,9 +348,11 @@ export function hotel(scene, game) {
     halo(scene, d.x, d.y, 0.02, d.v ? 3.5 : 4.47, d.v ? 4.47 : 3.5, 0xffb04b, 0.39)
     return pair
   })
-  scene.add(b.bake())
+  const surfaces = masonry.bake()
+  scene.add(surfaces, b.bake())
   return {
     props,
+    surfaces,
     update(doors) {
       doors.forEach((d, i) =>
         doorMeshes[i].forEach((o, j) => {

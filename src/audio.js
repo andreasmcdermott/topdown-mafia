@@ -1,28 +1,142 @@
-let ctx, master, noise
-let muted = false
+import hardBoiled from '../audio/hard-boiled.mp3?inline'
+import noGoodLayabout from '../audio/no-good-layabout.mp3?inline'
+import bassWalker from '../audio/bass-walker.mp3?inline'
+
+const tracks = [
+  { title: 'Hard Boiled', url: hardBoiled },
+  { title: 'No Good Layabout', url: noGoodLayabout },
+  { title: 'Bass Walker', url: bassWalker },
+]
+let track = 0
+export function nextTrack() {
+  if (!music) return
+  track = (track + 1) % tracks.length
+  music.src = tracks[track].url
+  document.getElementById('track').textContent = tracks[track].title
+  music.play().catch(() => {})
+}
+
+const files = import.meta.glob('../audio/sfx/*.mp3', { query: '?inline', eager: true, import: 'default' })
+const samples = new Map()
+let ctx, master, effects, noise, music, musicGain, filter
+let muted = false, mode = 'menu', slowMix = false
+let musicLevel = 0.6, effectsLevel = 1
+
+function mix() {
+  if (!ctx) return
+  const t = ctx.currentTime
+  const playing = mode === 'play'
+  const subdued = playing && slowMix
+  const level = playing ? (subdued ? 0.45 : 0.8) : mode === 'menu' ? 1 : 0.28
+  musicGain.gain.setTargetAtTime(level * musicLevel, t, 0.12)
+  filter.frequency.setTargetAtTime(subdued ? 850 : mode === 'ending' ? 420 : 18000, t, 0.09)
+  effects.gain.setTargetAtTime(effectsLevel, t, 0.02)
+  master.gain.setTargetAtTime(muted || document.hidden ? 0 : 0.48, t, 0.016)
+}
+export function setMix(phase, slow = false) {
+  if (phase === mode && slow === slowMix) return
+  mode = phase
+  slowMix = slow
+  mix()
+}
+export function setVolumes(musicValue, effectsValue) {
+  musicLevel = musicValue / 100
+  effectsLevel = effectsValue / 100
+  mix()
+}
+async function decode(path, url) {
+  const key = path.split('/').pop().split('.')[0]
+  try {
+    const response = await fetch(url)
+    const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
+    samples.set(key, buffer)
+  } catch (error) {
+    console.warn('Using synthesized fallback for ' + key, error)
+  }
+}
 export function enableAudio() {
   if (!window.AudioContext) return
   if (!ctx) {
     ctx = new AudioContext()
     master = ctx.createGain()
-    master.gain.value = muted ? 0 : 0.48
+    master.gain.value = 0
     const compressor = ctx.createDynamicsCompressor()
     master.connect(compressor)
     compressor.connect(ctx.destination)
+    effects = ctx.createGain()
+    effects.connect(master)
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
     const data = noise.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    for (const [path, url] of Object.entries(files)) decode(path, url)
+
+    // Reuse one streaming element and let the playlist continue through retries.
+    music = new Audio(tracks[track].url)
+    document.getElementById('track').textContent = tracks[track].title
+    music.addEventListener('ended', nextTrack)
+    filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.Q.value = -3
+    musicGain = ctx.createGain()
+    musicGain.gain.value = 0
+    ctx.createMediaElementSource(music).connect(filter).connect(musicGain).connect(master)
+    document.addEventListener('visibilitychange', mix)
+    mix()
   }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+  if (music.paused) music.play().catch(() => {})
 }
 export function toggleSound() {
   muted = !muted
-  if (master) master.gain.value = muted ? 0 : 0.48
+  mix()
   return muted
 }
-export function sound(type, slow = false, pan = 0, vol = 1) {
+const last = new Map()
+function sample(name, count, rate, pan, volume, pitched = false) {
+  let index = Math.floor(Math.random() * count)
+  if (index === last.get(name)) index = (index + 1) % count
+  const buffer = samples.get(name + index)
+  if (!buffer) return false
+  last.set(name, index)
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  source.playbackRate.value = rate * (pitched ? 1 : 0.965 + Math.random() * 0.07)
+  const gain = ctx.createGain(), panner = ctx.createStereoPanner()
+  gain.gain.value = volume
+  panner.pan.value = Math.max(-1, Math.min(1, pan))
+  source.connect(gain).connect(panner).connect(effects)
+  source.start()
+  return true
+}
+// Keep individual pellets and cascading bottles from stacking identical transients.
+const recordings = {
+  casing: ['casing', 2, 0.16],
+  glass: ['glass', 3, 0.93],
+  impact: ['stone', 3, 0.65],
+  wood: ['wood', 3, 0.62],
+  smash: ['splinter', 1, 0.87],
+  shatter: ['shatter', 1, 0.87],
+  land: ['land', 1, 0.72],
+  blood: ['body', 3, 1.15],
+  stun: ['body', 3, 0.83],
+  playerHit: ['death', 1, 1.65],
+}
+const lastImpact = new Map()
+const pianoScale = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24]
+export function sound(type, slow = false, pan = 0, vol = 1, event) {
   if (!ctx || muted) return
   const rate = slow ? 0.59 : 1
+  if (recordings[type]) {
+    const [name, count, level] = recordings[type]
+    if (['glass', 'impact', 'wood'].includes(type)) {
+      if (ctx.currentTime - lastImpact.get(type) < 0.035) return
+      lastImpact.set(type, ctx.currentTime)
+    }
+    if (sample(name, count, rate, pan, vol * level)) return
+    if (type === 'playerHit') type = 'blood'
+    if (type === 'wood') type = 'impact'
+    if (type === 'shatter') type = 'smash'
+  }
   function layer(start, end, length, gain, form, lag = 0) {
     const now = ctx.currentTime + lag,
       dur = length / rate
@@ -50,11 +164,44 @@ export function sound(type, slow = false, pan = 0, vol = 1) {
     env.gain.exponentialRampToValueAtTime(gain * vol + 0.0001, now + 0.003)
     env.gain.exponentialRampToValueAtTime(0.0001, now + dur)
     env.connect(node)
-    node.connect(master)
+    node.connect(effects)
     src.start(now)
     src.stop(now + dur + 0.01)
   }
-  if (type === 'fire' || type === 'Duet') {
+  if (type === 'piano') {
+    const step = pianoScale[event.note]
+    const octave = Math.round(step / 12)
+    const pitch = 2 ** ((step - 12 * octave) / 12)
+    if (!sample('note' + (4 + octave), 1, rate * pitch, pan, vol * (1.55 + octave * 0.42), true)) {
+      const hz = 261.63 * 2 ** (step / 12)
+      layer(hz, hz, 1.6, 0.39, 'triangle')
+    }
+  } else if (type === 'bell') {
+    for (const [freq, gain] of [[1320, 0.26], [1330, 0.16], [3560, 0.095], [4980, 0.04]])
+      layer(freq, freq, 1.6, gain, 'sine')
+    if (event.jackpot) {
+      for (const [i, hz] of [659, 784, 988, 1175, 1319, 1568].entries())
+        layer(hz, hz, 1.1, 0.21, 'sine', 0.09 + i * 0.076)
+    }
+  } else if (type === 'casing') {
+    const ping = 3400 + Math.random() * 1800
+    layer(ping, ping * 0.96, 0.155, 0.067, 'sine')
+    layer(ping * 0.68, ping * 0.67, 0.16, 0.04, 'sine', 0.086)
+    layer(6700, 900, 0.058, 0.074, 'noise')
+  } else if (type === 'swing') {
+    layer(950, 5200, 0.1, 0.32, 'noise')
+    layer(3900, 180, 0.22, 0.54, 'noise', 0.04)
+  } else if (type === 'crack') {
+    sample('wood', 3, rate * 1.23, pan, vol * 1.25)
+    layer(360, 68, 0.16, 0.9, 'triangle')
+  } else if (type === 'Revolver') {
+    // Pitch down the pistol recording and add a short low report.
+    if (!sample('Twins', 3, rate * 0.8, pan, vol * 1.62)) layer(9700, 430, 0.28, 1.2, 'noise')
+    layer(176, 42, 0.33, 1.06, 'triangle')
+    layer(2750, 230, 0.42, 0.22, 'noise', 0.065)
+  } else if (type === 'Twins' || type === 'Duet' || type === 'Orchestra') {
+    const level = { Twins: 1.45, Orchestra: 1.18, Duet: 1.85 }[type]
+    if (sample(type, 3, rate, pan, vol * level)) return
     const big = type === 'Duet'
     layer(10500, 530, big ? 0.35 : 0.22, 1.14, 'noise')
     layer(big ? 177 : 227, 39, 0.27, 1.32, 'triangle')
@@ -108,7 +255,8 @@ export function sound(type, slow = false, pan = 0, vol = 1) {
     layer(2700, 190, 0.21, 0.52, 'noise')
     layer(1290, 850, 0.21, 0.17, 'sine', 0.03)
     if (type === 'stun') layer(234, 42, 0.23, 0.94, 'triangle')
-  } else if (type === 'equip') {
+  } else if (type === 'equip' || type === 'reload' || type === 'shells') {
+    if (sample(type === 'shells' ? 'shells' : 'reload', 1, rate, pan, vol * 0.78)) return
     layer(2331, 155, 0.09, 0.5, 'noise')
     layer(3120, 430, 0.13, 0.7, 'noise', 0.12)
   } else if (type === 'alert') {

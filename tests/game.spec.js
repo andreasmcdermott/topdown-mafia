@@ -56,7 +56,40 @@ test('menu, controls, play, slow, aim, restart and pause', async ({ page }, info
   await page.keyboard.press('Backspace')
   await page.keyboard.press('Escape')
   await expect(page.getByText('Paused')).toBeVisible()
+  await expect(page.locator('#shot-count')).toHaveText('0 / 0')
+  await expect(page.locator('#accuracy')).toHaveText('—')
   expect(errors).toEqual([])
+})
+
+test('bullet time meter drains, freezes on pause, refills and resets on restart', async ({ page }, info) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start game' }).click()
+  const meter = page.getByRole('progressbar', { name: 'Bullet time remaining', includeHidden: true })
+  const charge = () => meter.evaluate((el) => el.value)
+  const label = page.locator('#slowkey')
+  await expect(meter).toBeVisible()
+  expect(await charge()).toBe(1)
+  await page.keyboard.down('Shift')
+  await expect(label).toHaveText('Active')
+  await expect.poll(charge).toBeLessThan(0.75)
+  await page.screenshot({ path: info.outputPath('bullet-time.jpg'), quality: 90 })
+  await expect(label).toHaveText('Release', { timeout: 9000 })
+  await expect(page.locator('body')).not.toHaveClass(/slow/)
+  await page.keyboard.up('Shift')
+  await expect(label).toHaveText('Shift')
+  const low = await charge()
+  await expect.poll(charge).toBeGreaterThan(low + 0.06)
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Paused')).toBeVisible()
+  const paused = await charge()
+  await page.waitForTimeout(250)
+  expect(await charge()).toBe(paused)
+  await page.keyboard.press('Escape')
+  await page.keyboard.down('Shift')
+  await expect(label).toHaveText('Active')
+  await page.keyboard.up('Shift')
+  await page.keyboard.press('Backspace')
+  await expect.poll(charge).toBe(1)
 })
 
 test('standard gamepad menus, triggers, sticks and restart', async ({ page }) => {
@@ -105,6 +138,7 @@ test('standard gamepad menus, triggers, sticks and restart', async ({ page }) =>
   await set()
   await set([6, 7], [0, 0, 1, 0])
   await expect(page.locator('#slowkey')).toHaveText('Active')
+  await expect.poll(() => page.locator('#charge').evaluate((el) => el.value)).toBeLessThan(1)
   await expect(page.locator('#ammo span')).not.toHaveText('16')
   await set([3])
   await set([], [0, -1, 0, -1])
@@ -132,6 +166,8 @@ test('offline game keeps lobby shots local, then guards react in the lounge', as
   await page.mouse.click(987, 690)
   await page.screenshot({ path: info.outputPath('engagement.jpg'), quality: 92 })
   await expect(page.getByText('Shot down')).toBeVisible({ timeout: 18000 })
+  await expect(page.locator('#accuracy')).toHaveText('0%')
+  await expect(page.locator('#elapsed')).toHaveText(/\d+\.\d s/)
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(page.locator('#ammo span')).toHaveText('16')
   await expect(page.locator('#room')).toHaveText('Lobby')
@@ -168,6 +204,8 @@ test('right click throws the equipped pair and E recovers it without changing th
 for (const [model, name, count] of [
   ['Nell', 'Duet', 2],
   ['Bruno', 'Orchestra', 40],
+  ['Vince', 'Revolver', 6],
+  ['Slug', 'Baseball bat', null],
 ]) {
   test(
     'stealing from ' + model + ' transfers the full count and offers the thrown pair',
@@ -188,13 +226,14 @@ for (const [model, name, count] of [
       await expect(page.locator('#gun')).toHaveText('Unarmed')
       await page.keyboard.down('Shift')
       await page.keyboard.down('w')
-      await expect(page.locator('#take')).toContainText(`Steal ${name} · ${count} rounds`)
+    await expect(page.locator('#take')).toContainText(`Steal ${name}` + (count ? ` · ${count} rounds` : ''))
       await page.keyboard.up('w')
       await page.screenshot({ path: info.outputPath('steal.jpg'), quality: 90 })
       await page.keyboard.press('e')
       await expect(page.locator('#gun')).toHaveText(name)
-      await expect(page.locator('#ammo span')).toHaveText(String(count).padStart(2, '0'))
-      await expect(page.locator('#ammo i')).toHaveCount(count)
+    if (count) await expect(page.locator('#ammo span')).toHaveText(String(count).padStart(2, '0'))
+    else await expect(page.locator('#ammo')).toHaveText('Left click · Swing')
+    await expect(page.locator('#ammo i')).toHaveCount(count ?? 0)
       await page.screenshot({ path: info.outputPath('equipped.jpg'), quality: 90 })
       await expect(page.locator('#take')).toContainText('Take Pearl & Onyx · 16 rounds')
       await page.keyboard.press('e')
@@ -228,4 +267,101 @@ test('a guard falls in bullet time and a restart clears the ragdoll and drop', a
   await expect(page.locator('#tally')).toHaveText('0 / 24')
   await expect(page.locator('#ammo span')).toHaveText('16')
   expect(errors).toEqual([])
+})
+
+test('offline audio plays recorded shots and rotates through the playlist with independent settings', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Audio = class extends Audio {
+      constructor(url) {
+        super(url)
+        window.track = this
+      }
+    }
+    window.recordings = []
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      // The synthesized fallback uses a one-second white noise buffer.
+      if (this.buffer.duration !== 1) window.recordings.push(this.playbackRate.value)
+      return start.apply(this, args)
+    }
+  })
+  await page.context().setOffline(true)
+  await page.goto(new URL('../dist/index.html', import.meta.url).href)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.locator('#music').focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('#music')).toHaveValue('50')
+  await expect(page.locator('#effects')).toHaveValue('100')
+  await page.getByRole('button', { name: /Guard callouts/ }).click()
+  const playing = () => page.evaluate(() => !window.track.paused && window.track.currentTime > 0)
+  await expect.poll(playing).toBe(true)
+  await expect(page.locator('#track')).toHaveText('Hard Boiled')
+  await page.evaluate(() => { window.track.currentTime = window.track.duration - 0.1 })
+  await expect(page.locator('#track')).toHaveText('No Good Layabout')
+  await expect.poll(playing).toBe(true)
+  await page.getByRole('button', { name: 'Next track' }).click()
+  await expect(page.locator('#track')).toHaveText('Bass Walker')
+  await expect.poll(playing).toBe(true)
+  await page.getByRole('button', { name: 'Next track' }).click()
+  await expect(page.locator('#track')).toHaveText('Hard Boiled')
+  await expect.poll(playing).toBe(true)
+  await page.keyboard.press('Escape')
+  await page.getByText('Start game').click()
+  await page.keyboard.down('Shift')
+  await expect(page.locator('#slowkey')).toHaveText('Active')
+  await page.mouse.click(610, 580)
+  await expect.poll(() => page.evaluate(() => window.recordings[0])).toBeLessThan(0.65)
+  await page.keyboard.up('Shift')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('button', { name: /Guard callouts/ })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('#music')).toHaveValue('50')
+})
+
+
+test('difficulty persists across restart, pause and page reload', async ({ page }, info) => {
+  await page.goto('/')
+  const difficulty = page.getByRole('button', { name: /Difficulty/ })
+  await expect(difficulty).toHaveText('Difficulty Hard')
+  await difficulty.click()
+  await expect(difficulty).toHaveText('Difficulty Easy')
+  await page.getByText('Start game').click()
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.locator('#difficulty-detail')).toContainText('4 s bullet time')
+  await difficulty.click()
+  await expect(page.locator('#difficulty-detail')).toContainText('3 s bullet time')
+  await page.screenshot({ path: info.outputPath('difficulty.jpg'), quality: 90 })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Controls' }).click()
+  await expect(page.locator('#manual-time')).toHaveText('Bullet time · 3 s')
+  await page.reload()
+  await expect(difficulty).toHaveText('Difficulty Medium')
+})
+
+test('results show a miss and a hit, then clear the stats for a fresh game', async ({ page }, info) => {
+  await page.route('**/src/level.js*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      body: (await response.text()) + "\nguards.splice(0, guards.length, ['Vince', [[6.55, 14]], Math.PI / 2])\n",
+    })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start game' }).click()
+  await page.keyboard.down('Shift')
+  await page.mouse.click(588, 840)
+  await expect(page.locator('#ammo span')).toHaveText('15')
+  await page.waitForTimeout(820)
+  await page.mouse.click(588, 300)
+  await expect(page.locator('#tally')).toHaveText('1 / 1')
+  await page.keyboard.up('Shift')
+  await expect(page.getByText('All clear')).toBeVisible()
+  await expect(page.locator('#shot-count')).toHaveText('1 / 2')
+  await expect(page.locator('#accuracy')).toHaveText('50%')
+  await page.screenshot({ path: info.outputPath('results.jpg'), quality: 92 })
+  await page.getByRole('button', { name: 'Play again' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#accuracy')).toHaveText('—')
 })

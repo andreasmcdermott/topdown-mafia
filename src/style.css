@@ -314,6 +314,37 @@ h2 {
   max-width: 460px;
   line-height: 1.34;
 }
+#results {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 20px 0 30px;
+  padding: 15px 0;
+  border-block: 1px solid #efbf7466;
+}
+#results div + div {
+  border-left: 1px solid #efbf7438;
+}
+#results dt {
+  font-size: clamp(12px, 1.7vw, 15px);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#results dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  font-size: clamp(22px, 4vw, 34px);
+  line-height: 1.1;
+}
+@media (max-width: 520px) {
+  #results {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 12px;
+  }
+  #results div:nth-child(3) {
+    border-left: none;
+  }
+}
 #options {
   display: flex;
   align-items: center;
@@ -469,6 +500,37 @@ td:not(:first-child) {
 #dodge.active {
   color: #ffe194;
 }
+#slow {
+  position: relative;
+  padding-bottom: 13px;
+  --charge: var(--gold);
+}
+#slowkey {
+  min-width: 4.9em;
+  text-align: center;
+}
+#charge {
+  appearance: none;
+  position: absolute;
+  bottom: 4px;
+  left: 13px;
+  width: calc(100% - 26px);
+  height: 4px;
+  border: 0;
+  background: #fff0d430;
+}
+#charge::-webkit-progress-bar {
+  background: transparent;
+}
+#charge::-webkit-progress-value {
+  background: var(--charge);
+}
+#charge::-moz-progress-bar {
+  background: var(--charge);
+}
+.slow #slow {
+  --charge: #a0fffa;
+}
 .slow #slow,
 .slow #clock {
   color: #a0fffa;
@@ -556,4 +618,75 @@ kbd {
   .modal {
     padding: 12px;
   }
+}
+
+#settings {
+  margin: 28px auto;
+  width: min(385px, 87vw);
+}
+#settings label,
+#settings button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 13px 2px;
+  width: 100%;
+  border-bottom: 1px solid #dfb57439;
+  font: 600 18px var(--type);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+#settings label {
+  display: grid;
+  grid-template-columns: 1fr 50% 1fr;
+  text-align: left;
+}
+#settings input {
+  width: 100%;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+#settings output {
+  justify-self: end;
+  text-align: right;
+}
+#settings p {
+  font-size: 16px;
+  margin-top: 26px;
+}
+#settings a,
+#settings output,
+#settings span,
+#settings button:hover,
+#tools .focus {
+  color: var(--gold);
+}
+#settings .focus {
+  outline: 1px solid var(--gold);
+  outline-offset: 4px;
+}
+.menu .difficulty {
+  font-size: clamp(14px, 1.8vh, 19px);
+  margin-top: 0;
+}
+.difficulty span {
+  color: var(--gold);
+}
+.difficulty span::after {
+  content: ' ›';
+}
+#settings .difficulty {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+#difficulty-detail {
+  display: block;
+  text-align: left;
+  color: #edd6b8;
+  border-bottom: 1px solid #dfb57439;
+  padding: 0 2px 12px;
+}
+#track {
+  text-transform: none;
+  letter-spacing: 0.025em;
 }

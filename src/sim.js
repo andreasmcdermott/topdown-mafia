@@ -22,8 +22,14 @@ export const weapons = {
     count: 1,
     impact: 1.45,
   },
-  Duet: { name: 'Duet', capacity: 2, reload: 1.75, interval: 0.54, speed: 29, count: 7, impact: 2.4 },
+  Duet: { name: 'Duet', capacity: 2, reload: 1.75, interval: 0.54, speed: 29, count: 7, spread: 0.21, impact: 2.4 },
+  Revolver: { name: 'Revolver', capacity: 6, reload: 2.1, interval: 0.36, speed: 36, count: 1, impact: 1.65 },
+  Bat: { name: 'Baseball bat', capacity: null, interval: 0.54, reach: 1.55, halfArc: 0.92, impact: 1.75 },
 }
+const loadouts = { Bruno: 'Orchestra', Nell: 'Duet', Vince: 'Revolver', Slug: 'Bat' }
+export const usable = (item) => item.gun === 'Bat' || item.ammo > 0
+export const shotHeight = (shot) =>
+  combatHeight + ((shot.height ?? combatHeight) - combatHeight) * Math.max(0, 1 - shot.age / 0.08)
 export const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y)
 const point = ([x, y]) => ({ x, y })
 const copy = ({ x, y }) => ({ x, y })
@@ -35,13 +41,22 @@ export const STUN_SECONDS = 2.5
 export const THROW_SECONDS = 0.5
 export const DODGE_SECONDS = 0.32
 export const DODGE_COOLDOWN = 0.85
+export const difficulties = {
+  Easy: { bulletTime: 4, Orchestra: 1.35, Duet: 1.5, Revolver: 1.4, Bat: 0.62 },
+  Medium: { bulletTime: 3, Orchestra: 1, Duet: 1.15, Revolver: 1.05, Bat: 0.48 },
+  Hard: { bulletTime: 2, Orchestra: 0.7, Duet: 0.82, Revolver: 0.75, Bat: 0.36 },
+}
+const RECHARGE_SECONDS = 6
+const SLOW_RATE = 0.27
+export const batRecovery = 0.36
+const OPEN_DELAY = 0.3
 // Offsets of the two pistol tips in the equipped character's local frame.
 export const pistol = { offset: 0.285, grip: 0.494, tip: 0.227 }
 export const padAimDistance = 4
 const dodgeDistance = 2.7
 const radius = 0.36
 // Earliest contact on a finite segment. Shared by eyesight, path smoothing and shots.
-function hitBox(a, b, r, pad = 0) {
+export function hitBox(a, b, r, pad = 0) {
   let lo = 0,
     hi = 1
   for (const axis of ['x', 'y']) {
@@ -145,8 +160,9 @@ export function dodgePose(a) {
 function pistolOrigin(a, yaw) {
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
-  let forward = pistol.grip + pistol.tip,
-    lateral = a.side * pistol.offset,
+  const revolver = a.gun === 'Revolver'
+  let forward = pistol.grip + (revolver ? 0.32 : pistol.tip),
+    lateral = revolver ? -0.122 : a.side * pistol.offset,
     height = combatHeight
   if (a.dodge) {
     // Match the rig's local Z then X rotations during a dive.
@@ -175,6 +191,7 @@ function actor(id, model, x, y, gun) {
     vx: 0,
     vy: 0,
     flash: 0,
+    swing: null,
     side: 1,
   }
 }
@@ -201,7 +218,7 @@ function move(a, dx, dy, blocks) {
   return Math.hypot(x - a.x, y - a.y)
 }
 export class Game {
-  constructor(seed = 1929) {
+  constructor(seed = 1929, difficulty = 'Hard') {
     this.seed = seed
     this.player = {
       ...actor(0, 'Rook', 6.55, 17.26, 'Twins'),
@@ -213,10 +230,9 @@ export class Game {
     }
     this.enemies = guards.map(([model, pts, postYaw], i) => {
       const path = pts.map(point),
-        s = path[0],
-        auto = model === 'Bruno'
+        s = path[0]
       return {
-        ...actor(i + 1, model, s.x, s.y, auto ? 'Orchestra' : 'Duet'),
+        ...actor(i + 1, model, s.x, s.y, loadouts[model]),
         path,
         postYaw,
         leg: path.length === 1 ? 0 : 1,
@@ -243,12 +259,23 @@ export class Game {
     this.throws = []
     this.drops = []
     this.time = 0
+    this.fired = 0
+    this.hits = 0
     this.status = 'playing'
     this.slow = false
+    this.difficulty = difficulties[difficulty]
+    this.slowRemaining = this.difficulty.bulletTime
+    this.slowExhausted = false
     this.near = null
     this.seq = 0
     this.rebuild()
     this.updateDoors(0)
+  }
+  setDifficulty(name) {
+    // A paused change preserves charge percentage and a guard's existing aim progress.
+    const fraction = this.slowRemaining / this.difficulty.bulletTime
+    this.difficulty = difficulties[name]
+    this.slowRemaining = fraction * this.difficulty.bulletTime
   }
   random() {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0
@@ -393,9 +420,13 @@ export class Game {
       if (!e.stun) this.investigate(e, e.goal)
       return
     }
+    if (e.swing) return
     // Only armed guards carry reserves. Stun pauses the timer and theft cancels it.
     if (e.reload) {
+      const previous = e.reload
       e.reload = Math.max(0, e.reload - dt)
+      const open = weapons[e.gun].reload - OPEN_DELAY
+      if (previous > open && e.reload <= open) this.emit('reload', e, { gun: e.gun, yaw: e.yaw })
       if (!e.reload) {
         e.ammo = weapons[e.gun].capacity
         this.emit('ready', e)
@@ -404,7 +435,7 @@ export class Game {
     e.delay = Math.max(0, e.delay - dt)
     if (this.canSee(e)) {
       if (!e.seen) {
-        this.emit('alert', e)
+        this.emit('alert', e, { id: e.id })
         e.repath = 0
         e.aim = 0
         e.burst = 0
@@ -420,6 +451,11 @@ export class Game {
         else if (!p.evading) this.kill(p, e.yaw)
         return
       }
+      if (e.gun === 'Bat') {
+        if (dist(e, p) > 1.3 || !this.clear(e, p, true)) this.navigate(e, p, dt, 3.85, true)
+        else if (Math.abs(wrap(target - e.yaw)) < 0.26) this.fire(e, e.yaw)
+        return
+      }
       e.repath = 0
       if (e.reload) return
       if (e.burst) {
@@ -430,7 +466,7 @@ export class Game {
       } else if (!e.delay) {
         // Lock the warning line briefly before firing to allow a dodge.
         if (e.aim < 0.71) e.lock = e.yaw
-        if (Math.abs(wrap(target - e.yaw)) < 0.18) e.aim += dt / (e.gun === 'Duet' ? 0.82 : 0.7)
+        if (Math.abs(wrap(target - e.yaw)) < 0.18) e.aim += dt / this.difficulty[e.gun]
         if (e.aim >= 1 && !e.cool) {
           this.fire(e, e.lock + (this.random() - 0.5) * 0.045)
         }
@@ -492,9 +528,16 @@ export class Game {
     e.speed = move(e, Math.cos(heading) * speed, Math.sin(heading) * speed, this.blocks) / dt
   }
   fire(a, yaw, target) {
-    if (!a.alive || a.stun || !a.gun || a.cool > 0 || !a.ammo) return
+    if (!a.alive || a.stun || !usable(a) || a.cool > 0) return
     const gun = weapons[a.gun]
+    if (a.gun === 'Bat') {
+      const windup = a.id ? this.difficulty.Bat : 0.09
+      a.swing = { yaw, windup, time: -windup }
+      a.cool = windup + gun.interval
+      return
+    }
     a.ammo--
+    if (a === this.player) this.fired++
     if (a.id) {
       if (!a.ammo) {
         a.reload = gun.reload
@@ -512,8 +555,8 @@ export class Game {
     const twins = a.gun === 'Twins'
     let origin = a,
       obstruction
-    if (twins) {
-      a.side *= -1
+    if (twins || a.gun === 'Revolver') {
+      if (twins) a.side *= -1
       // Trace the reach of the arm to avoid shooting through adjacent cover.
       origin = { ...copy(a), owner: a }
       const tip = pistolOrigin(a, yaw)
@@ -526,11 +569,12 @@ export class Game {
           : { x: a.x + Math.cos(yaw) * padAimDistance, y: a.y + Math.sin(yaw) * padAimDistance }
       yaw = angle(origin, aim)
     }
-    this.emit('fire', origin, { id: a.id, gun: a.gun, yaw, height: origin.height })
+    this.emit('fire', origin, { id: a.id, gun: a.gun, yaw, height: origin.height, side: a.side })
     this.sound(a, a)
-    const volley = this.seq + 1
+    // All pellets share one trigger pull even if they hit different guards on different ticks.
+    const volley = { hit: false }
     for (let i = 0; i < gun.count; i++) {
-      const dir = yaw + (i - (gun.count - 1) / 2) * 0.063
+      const dir = gun.count === 1 ? yaw : yaw + (i / (gun.count - 1) - 0.5) * gun.spread
       const shot = {
         id: ++this.seq,
         volley,
@@ -540,7 +584,7 @@ export class Game {
         height: origin.height,
         dir,
         owner: a,
-        speed: a.id ? 14 : gun.speed,
+        speed: a.id ? (a.gun === 'Revolver' ? 18 : 14) : gun.speed,
         age: 0,
       }
       if (obstruction) {
@@ -548,6 +592,25 @@ export class Game {
         this.hitShot(shot, obstruction)
       } else this.shots.push(shot)
     }
+  }
+  advanceSwing(a, dt) {
+    const swing = a.swing
+    const before = swing.time
+    swing.time += dt
+    if (before < 0 && swing.time >= 0) {
+      this.emit('swing', a)
+      const bat = weapons.Bat
+      for (const victim of a.id ? [this.player] : this.enemies) {
+        if (!victim.alive || victim.evading || dist(a, victim) > bat.reach) continue
+        const dir = angle(a, victim)
+        if (Math.abs(wrap(dir - swing.yaw)) > bat.halfArc) continue
+        if (this.blocks.some((b) => hitBox(a, victim, b) <= 1)) continue
+        this.emit('crack', victim)
+        if (!victim.id) this.deathByBat = true
+        this.kill(victim, dir, bat.impact)
+      }
+    }
+    if (swing.time >= batRecovery) a.swing = null
   }
   kill(a, dir, impact = 1) {
     if (!a.alive) return
@@ -571,10 +634,10 @@ export class Game {
     for (const candidates of [this.enemies, this.drops]) {
       const steal = candidates === this.enemies
       for (const item of candidates) {
-        if (steal && (!item.alive || !item.stun || !item.gun || (!item.ammo && p.gun))) continue
+        if (steal && (!item.alive || !item.stun || !item.gun || (!usable(item) && p.gun))) continue
         const range = dist(p, item)
         if (range >= 1.55 || this.blocks.some((r) => hitBox(p, item, r) <= 1)) continue
-        const priority = (item.ammo ? 2 : 0) + (steal ? 1 : 0)
+        const priority = (usable(item) ? 2 : 0) + (steal ? 1 : 0)
         if (priority > bestPriority || (priority === bestPriority && range < bestRange)) {
           best = item
           bestRange = range
@@ -587,7 +650,8 @@ export class Game {
   pickup() {
     const p = this.player,
       d = this.pickupTarget()
-    if (!d || !p.alive || (!d.ammo && p.gun)) return
+    if (!d || !p.alive || (!usable(d) && p.gun)) return
+    p.swing = null
     p.gun = d.gun
     p.weaponId = d.weaponId ?? d.id
     p.ammo = d.ammo
@@ -614,6 +678,7 @@ export class Game {
       ammo: p.ammo,
       id: p.weaponId,
     })
+    p.swing = null
     p.gun = null
     p.weaponId = null
     p.ammo = p.cool = p.flash = 0
@@ -658,6 +723,7 @@ export class Game {
     if (hit && !hit.kind) {
       if (dist(hit, s.landing) > 0.8) s.landing = copy(hit)
       hit.seen = false
+      hit.swing = null
       hit.speed = hit.aim = hit.delay = hit.burst = hit.flash = 0
       hit.goal = s.origin
       hit.state = 'stunned'
@@ -679,7 +745,9 @@ export class Game {
   }
   hitShot(s, hit) {
     if (hit.kind) {
-      this.emit('impact', s, { dir: s.dir, kind: hit.kind })
+      this.emit('impact', s, {
+        dir: s.dir, height: shotHeight(s), kind: hit.kind, centerX: hit.x, centerY: hit.y, vertical: hit.w < hit.h,
+      })
       if (--hit.hp === 0) {
         this.emit('smash', hit, { kind: hit.kind })
         this.solid.splice(this.solid.indexOf(hit), 1)
@@ -687,7 +755,13 @@ export class Game {
         this.cover.splice(this.cover.indexOf(hit), 1)
         this.rebuild()
       }
-    } else this.kill(hit, s.dir, s.impact)
+    } else {
+      if (s.owner === this.player && s.volley && !s.volley.hit) {
+        s.volley.hit = true
+        this.hits++
+      }
+      this.kill(hit, s.dir, s.impact)
+    }
   }
   movePlayer(input, dt) {
     const p = this.player
@@ -729,10 +803,28 @@ export class Game {
   }
   tick(input, dt = STEP) {
     if (this.status !== 'playing') return
-    this.slow = !!input.slow
+    // Charge runs on unscaled play time. Once empty, require a release before
+    // spending the next sliver of charge, even if the trigger stays held.
+    if (!input.slow) this.slowExhausted = false
+    if (input.slow && !this.slowExhausted) {
+      const spent = Math.min(dt, this.slowRemaining)
+      this.slowRemaining -= spent
+      if (this.slowRemaining < 1e-9) {
+        this.slowRemaining = 0
+        this.slowExhausted = true
+      }
+      dt -= spent * (1 - SLOW_RATE)
+    } else {
+      this.slowRemaining += (dt * this.difficulty.bulletTime) / RECHARGE_SECONDS
+      if (this.slowRemaining > this.difficulty.bulletTime - 1e-9) this.slowRemaining = this.difficulty.bulletTime
+    }
+    this.slow = !!input.slow && !this.slowExhausted
     const p = this.player
-    dt *= this.slow ? 0.27 : 1
     this.time += dt
+    // Rook can break open the empty Duet but carries no replacement shells.
+    const open = weapons.Duet.interval - OPEN_DELAY
+    if (p.gun === 'Duet' && !p.ammo && p.cool > open && p.cool - dt <= open)
+      this.emit('eject', p, { gun: p.gun, yaw: p.yaw })
     for (const a of this.actors) {
       a.cool = Math.max(0, a.cool - dt)
       a.flash = Math.max(0, a.flash - dt)
@@ -759,6 +851,7 @@ export class Game {
         e.vy = (e.y - y) / dt
       }
     this.shots = this.shots.filter((s) => this.shot(s, dt))
+    for (const a of this.actors) if (a.alive && a.swing) this.advanceSwing(a, dt)
     this.near = this.pickupTarget()
     // A simultaneous hit still costs the player the round.
     if (!p.alive) this.status = 'dead'

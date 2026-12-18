@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { dodgePose, pistol, weapons } from './sim.js'
+import { batRecovery, dodgePose, pistol, weapons } from './sim.js'
+import { handWeapon } from './arms.js'
 import { separateHat } from './hat.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -10,15 +11,17 @@ const loader = new GLTFLoader()
 // Bake the palette into vertex colors. Parts on the same skeleton can share
 // one draw, while the original Blender files stay completely editable.
 const surface = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: T.DoubleSide })
-function tinted(mesh) {
+function tinted(mesh, palette) {
   const geom = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()
   const count = geom.attributes.position.count,
     colors = new Float32Array(count * 3)
-  for (let i = 0; i < count; i++) mesh.material.color.toArray(colors, i * 3)
+  const tint = palette?.[mesh.material.name]
+  const color = tint ? new T.Color(tint) : mesh.material.color
+  for (let i = 0; i < count; i++) color.toArray(colors, i * 3)
   geom.setAttribute('color', new T.BufferAttribute(colors, 3))
   return geom
 }
-function optimize(gltf) {
+function optimize(gltf, palette) {
   const groups = new Map(),
     remove = new Set()
   gltf.scene.traverse((o) => {
@@ -32,7 +35,7 @@ function optimize(gltf) {
   })
   for (const siblings of groups.values()) {
     const [first, ...others] = siblings
-    const geo = mergeGeometries(siblings.map(tinted))
+    const geo = mergeGeometries(siblings.map((mesh) => tinted(mesh, palette)))
     if (!geo) continue
     separateHat(geo, first.skeleton, surface)
     first.geometry = geo
@@ -42,11 +45,32 @@ function optimize(gltf) {
   }
   for (const obj of remove) obj.removeFromParent()
 }
+// Reuse the original skeletons and animations, including detachable hats.
+const costumes = {
+  Bruno: ['Vince', { 'Petrol worsted': 0x34375c, 'Satin peak': 0x191c3c,
+    'Silk • vermilion': 0x314988, 'Chalk stripe': 0x9794ad }],
+  Rook: ['Slug', { 'Jet felt': 0x58221b, 'Silk • vermilion': 0xffbc56,
+    'Oatmeal gabardine': 0xa54323, 'Turned collar': 0x63251b }],
+}
 export async function loadModels(paths) {
   await Promise.all(
     Object.entries(paths).map(async ([file, url]) => {
       const name = file.split('/').pop().split('.')[0]
       const asset = url instanceof ArrayBuffer ? await loader.parseAsync(url, '') : await loader.loadAsync(url)
+      if (costumes[name]) {
+        const [alias, palette] = costumes[name]
+        const variant = { scene: clone(asset.scene), animations: asset.animations }
+        optimize(variant, palette)
+        if (alias === 'Vince') {
+          // Only change the bowler felt. The original shares its dye with hair and eyes.
+          const colors = variant.scene.getObjectByName('LooseHat').geometry.attributes.color
+          const ivory = new T.Color(0xffe9c1)
+          for (let i = 0; i < colors.count; i++) {
+            if (colors.getZ(i) < 0.025) colors.setXYZ(i, ivory.r, ivory.g, ivory.b)
+          }
+        }
+        store[alias] = variant
+      }
       optimize(asset)
       store[name] = asset
     }),
@@ -57,6 +81,10 @@ export function model(name) {
 }
 export function equipment(name) {
   const g = new T.Group()
+  if (name === 'Bat' || name === 'Revolver') {
+    g.add(handWeapon(name))
+    return g
+  }
   for (const part of name === 'Twins' ? ['Pearl', 'Onyx'] : [name]) {
     const m = model(part)
     m.rotation.y = -Math.PI / 2
@@ -115,13 +143,14 @@ export function person(name, playing = true) {
     }
     if (!a.alive) return
     base.position.set(a.x, 0, a.y)
-    base.rotation.y = Math.PI / 2 - (a.burst ? a.lock : a.yaw)
+    base.rotation.y = Math.PI / 2 - (a.swing?.yaw ?? (a.burst ? a.lock : a.yaw))
     if (a.gun !== gun) equip(a.gun)
     walk = T.MathUtils.damp(walk, a.vault ? 0 : Math.min(a.speed / 2.5, 1), 19, dt)
     run.weight = walk
     idle.weight = 1 - walk
     run.timeScale = 0.58 + a.speed * 0.13
     mix.update(dt)
+    pivot.rotation.y = 0
     pivot.rotation.x = a.stun ? 0.22 + 0.055 * Math.sin(a.stun * 9) : 0
     pivot.rotation.z = a.stun ? 0.1 * Math.sin(a.stun * 6) : 0
     pivot.position.set(0, 0, 0)
@@ -145,6 +174,31 @@ export function person(name, playing = true) {
     // Pull the arms in and lower the prop while the reload ring fills.
     const reload = a.reload && !a.stun ? Math.sin((Math.PI * a.reload) / weapons[gun].reload) : 0
     const height = (a.stun ? 0.93 : 1.225) - reload * 0.21 + 0.02 * Math.sin(run.time * 19) * walk
+    if (gun === 'Bat') {
+      // Cock the bat over the right shoulder, sweep through centre on contact, then recover.
+      const swing = a.swing
+      let turn = -0.77, lift = a.stun ? -0.5 : 0.53
+      if (swing) {
+        const t = swing.time
+        const wind = T.MathUtils.smoothstep(t, -swing.windup, -0.06)
+        const sweep = T.MathUtils.smoothstep(t, -0.06, 0.085)
+        const recover = T.MathUtils.smoothstep(t, 0.09, batRecovery)
+        turn += (-0.96 * wind + 3.22 * sweep) * (1 - recover)
+        lift += (0.39 * wind - 1.04 * sweep) * (1 - recover)
+        pivot.rotation.y = turn * 0.23
+      }
+      weapon.position.set(0.22 * Math.sin(turn), height + lift * 0.11, 0.36 + 0.14 * Math.cos(turn))
+      weapon.rotation.set(-lift, turn, 0, 'YXZ')
+      base.updateWorldMatrix(true, true)
+      for (const s of ['L', 'R']) {
+        const k = s === 'R' ? -1 : 1
+        const elbow = hands.localToWorld(new T.Vector3(0.29 * k + weapon.position.x * 0.55, height - 0.16, 0.21))
+        const grip = weapon.localToWorld(new T.Vector3(0, 0, -k * 0.065))
+        pointJoint(bones['Arm' + s], bones['Forearm' + s], elbow)
+        pointJoint(bones['Forearm' + s], bones['Hand' + s], grip)
+      }
+      return
+    }
     const back = twins ? 0 : a.flash * 1.8 + reload * 0.14
     weapon.position.set(twins ? 0 : -0.122, height, pistol.grip - back)
     if (twins) {
@@ -163,7 +217,7 @@ export function person(name, playing = true) {
         new T.Vector3(
           twins ? pistol.offset * k : k === -1 ? -0.122 : 0.008,
           height - (k === 1 ? 0.1 * reload : 0),
-          0.53 - recoil + (!twins && k === 1 ? 0.185 : 0),
+          0.53 - recoil + (!twins && k === 1 && gun !== 'Revolver' ? 0.185 : 0),
         ),
       )
       pointJoint(bones['Arm' + s], bones['Forearm' + s], elbow)

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
-const notices = [
+const notices = readFileSync(new URL('./audio/CREDITS.txt', import.meta.url), 'utf8') + '\n' + [
   'three',
   '@fontsource/barlow-condensed',
   '@fontsource/bodoni-moda',

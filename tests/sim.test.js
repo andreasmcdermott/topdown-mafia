@@ -213,6 +213,43 @@ test('bullet time slows actors and projectiles without delaying aim input', () =
   assert.ok(!g.slow)
 })
 
+test('bullet time lasts two real seconds, then stays off until the control is released', () => {
+  const g = new Game()
+  assert.equal(g.slowRemaining, 2)
+  advance(g, 2 - STEP, { slow: true })
+  assert.ok(g.slow)
+  g.tick({ slow: true })
+  assert.equal(g.slowRemaining, 0)
+  assert.ok(!g.slow && g.slowExhausted)
+  assert.ok(Math.abs(g.time - 0.54) < 1e-8)
+  advance(g, 3, { slow: true })
+  assert.ok(!g.slow && g.slowExhausted)
+  assert.ok(Math.abs(g.time - 3.54) < 1e-8)
+  assert.ok(Math.abs(g.slowRemaining - 1) < 1e-8)
+  advance(g, 3)
+  assert.equal(g.slowRemaining, 2)
+  g.tick({ slow: true })
+  assert.ok(g.slow)
+})
+
+test('partial charges can be saved and spent without a full refill', () => {
+  const g = new Game()
+  advance(g, 1.5, { slow: true })
+  advance(g, 0.75)
+  assert.ok(Math.abs(g.slowRemaining - 0.75) < 1e-8)
+  advance(g, 0.75, { slow: true })
+  assert.ok(!g.slow && g.slowExhausted)
+  g.tick({})
+  assert.ok(!g.slowExhausted)
+  const before = g.time
+  g.tick({ slow: true })
+  // Only a third of a tick was available, so the rest runs at normal speed.
+  assert.ok(Math.abs(g.time - before - STEP * (0.27 + 2) / 3) < 1e-8)
+  assert.equal(g.slowRemaining, 0)
+  advance(g, 10)
+  assert.equal(g.slowRemaining, 2)
+})
+
 test('sliding against both sides of partition walls cannot teleport a player', () => {
   const g = new Game()
   g.enemies = []
@@ -444,8 +481,9 @@ test('bullet time slows a throw and stun, and guards lose track of a player who 
   assert.equal(e.state, 'stunned')
   put(p, 30, 7)
   advance(g, 3, { slow: true })
+  assert.equal(g.slow, false)
   assert.equal(e.state, 'stunned')
-  advance(g, 1.8)
+  advance(g, 0.4)
   assert.equal(e.state, 'investigate')
   assert.deepEqual(e.goal, { x: 6.55, y: 17.26 })
 })
@@ -681,6 +719,7 @@ test('Nell empties the Duet, pauses to reload, then aims again while the player 
   advance(g, 0.5, { slow: true })
   assert.ok(Math.abs(remaining - e.reload - 0.135) < 0.001)
   advance(g, e.reload + 0.1)
+  assert.deepEqual(g.events.filter((event) => event.type === 'reload').map((event) => event.gun), ['Duet'])
   assert.equal(e.ammo, 2)
   assert.equal(shots().length, 2)
   advance(g, 2.1)
@@ -827,7 +866,6 @@ test('a vault clears low furniture, preserves aim and lands on free floor in nor
     ]) {
       put(p, x, y)
       const obstacle = g.solid.find((r) => r.kind === kind && r.x === x)
-      p.dodgeCool = 0
       g.tick({ y: -1, dodge: true, slow })
       assert.ok(p.vault, kind)
       const landing = y - p.vault.distance
@@ -842,6 +880,7 @@ test('a vault clears low furniture, preserves aim and lands on free floor in nor
       assert.ok(p.y < obstacle.y - obstacle.h / 2 - 0.36, kind)
       assert.ok(g.clear(p, p, true), kind)
       assert.ok(p.dodgeCool > 0)
+      advance(g, 6) // Recover both abilities before the next crossing.
     }
   }
 })
@@ -890,4 +929,37 @@ test('a long bar, a tall obstacle or no space behind a sofa keeps the player on 
     assert.ok(dist(p, { x, y }) < 1)
     assert.ok(g.clear(p, p, true))
   }
+})
+
+test('difficulty scales the first aimed shot and bullet time capacity without changing recharge duration', () => {
+  for (const [level, capacity, tommy, shotgun] of [
+    ['Easy', 4, 1.35, 1.5],
+    ['Medium', 3, 1, 1.15],
+    ['Hard', 2, 0.7, 0.82],
+  ]) {
+    const game = new Game(1929, level)
+    assert.equal(game.slowRemaining, capacity)
+    advance(game, capacity, { slow: true })
+    assert.equal(game.slowRemaining, 0)
+    advance(game, 6)
+    assert.equal(game.slowRemaining, capacity)
+    for (const index of [0, 1]) {
+      const { g, e, shots } = guardDrill(index)
+      g.setDifficulty(level)
+      const delay = e.gun === 'Duet' ? shotgun : tommy
+      advance(g, delay - STEP)
+      assert.equal(shots().length, 0)
+      advance(g, STEP * 2)
+      assert.equal(shots().length, 1)
+    }
+  }
+})
+
+test('changing difficulty preserves the fraction of bullet time already spent', () => {
+  const game = new Game(1929, 'Easy')
+  advance(game, 3, { slow: true })
+  game.setDifficulty('Medium')
+  assert.ok(Math.abs(game.slowRemaining - 0.75) < 1e-8)
+  game.setDifficulty('Hard')
+  assert.ok(Math.abs(game.slowRemaining - 0.5) < 1e-8)
 })

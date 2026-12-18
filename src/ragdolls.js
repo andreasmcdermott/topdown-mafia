@@ -1,6 +1,6 @@
 import R from '@dimforge/rapier3d-compat'
 import { Vector3, Quaternion } from 'three'
-import { bounds, gap, lowFurniture } from './level.js'
+import { bounds, gap, sceneryHeights } from './level.js'
 import { LooseProps } from './loose.js'
 import { STEP } from './sim.js'
 
@@ -8,16 +8,6 @@ export const initPhysics = () => R.init()
 const V = Vector3,
   Q = Quaternion
 const up = new V(0, 1, 0)
-const heights = {
-  wall: 3.2,
-  column: 1.94,
-  shelf: 1.63,
-  ...lowFurniture,
-  crate: 1.58,
-  planter: 0.76,
-  piano: 1.44,
-}
-
 function scenery(world, game) {
   const solids = new Map(),
     doors = []
@@ -34,13 +24,13 @@ function scenery(world, game) {
       .setFriction(0.85),
   )
   for (const r of game.solid) {
-    const collider = box(r.x, r.y, r.w, r.h, heights[r.kind])
+    const collider = box(r.x, r.y, r.w, r.h, sceneryHeights[r.kind])
     if (Number.isFinite(r.hp)) solids.set(r.x + ':' + r.y, collider)
     if (r.kind === 'sofa') box(r.x, r.y + r.back * 0.4, r.w, 0.28, 1.02)
   }
   for (const door of game.doors)
     for (const sign of [-1, 1]) {
-      const panel = box(door.x, door.y, door.v ? 0.21 : gap / 2, door.v ? gap / 2 : 0.21, 3.2)
+      const panel = box(door.x, door.y, door.v ? 0.21 : gap / 2, door.v ? gap / 2 : 0.21, sceneryHeights.door)
       doors.push({ door, panel, sign, open: -1 })
     }
   return {
@@ -97,7 +87,7 @@ function collapse(world, scene, rig, hit, looseHat) {
     parts.push(part)
     return part
   }
-  function connect(a, b, axis, limits, stiffness = 7) {
+  function connect(a, b, axis, limits, stiffness = 7, damping = 4) {
     const joint = pos(b.name)
     const pa = joint.clone().sub(a.center),
       pb = joint.sub(b.center)
@@ -106,13 +96,19 @@ function collapse(world, scene, rig, hit, looseHat) {
     link.setContactsEnabled(false)
     if (axis) {
       link.setLimits(...limits)
-      link.configureMotorVelocity(0, 2)
+      if (b.name.startsWith('Forearm')) {
+        // Bias toward a relaxed bend, measured from the pose captured at impact.
+        link.configureMotorPosition(limits[0] + 0.7, 9, 7)
+      } else link.configureMotorVelocity(0, 2)
     } else {
       // Rapier 0.21 exposes spherical joints as GenericImpulseJoint in 3D.
       // Bind its typed motor API to the same native joint handle.
       const ball = new R.SphericalImpulseJoint(world.impulseJoints.raw, world.bodies, link.handle)
-      for (const k of [R.JointAxis.AngX, R.JointAxis.AngY, R.JointAxis.AngZ])
-        ball.configureMotorPosition(k, 0, stiffness, 4)
+      for (const k of [R.JointAxis.AngX, R.JointAxis.AngY, R.JointAxis.AngZ]) {
+        // Spherical joints expose per-axis stops only via the raw API in Rapier 0.21.
+        if (limits) world.impulseJoints.raw.jointSetLimits(link.handle, k, ...limits)
+        ball.configureMotorPosition(k, 0, stiffness, damping)
+      }
     }
   }
   const hipPos = pos('Hips'),
@@ -139,7 +135,7 @@ function collapse(world, scene, rig, hit, looseHat) {
     3.1,
   )
   connect(pelvis, chest, lateral, [-0.4, 0.58])
-  connect(chest, head, null, null, 42)
+  connect(chest, head, null, [-0.21, 0.21], 115, 18)
   for (const side of ['L', 'R'])
     for (const leg of [true, false]) {
       const top = (leg ? 'Thigh' : 'Arm') + side,
@@ -159,13 +155,14 @@ function collapse(world, scene, rig, hit, looseHat) {
       const upper = limb(top, a, b, ab, leg ? 0.1 : 0.081, leg ? 7 : 3, leg ? 0.76 : 2.2)
       const tip = c.clone().addScaledVector(bc, leg ? 0.05 : 0.096)
       const lower = limb(mid, b, tip, bc, leg ? 0.082 : 0.068, leg ? 4 : 2, leg ? 0.13 : 1.85)
-      connect(leg ? pelvis : chest, upper, null, null, leg ? 13 : 4)
+      if (leg) connect(pelvis, upper, null, null, 13)
+      else connect(chest, upper, null, [-0.95, 0.95], 13, 9)
       // Fold knees backwards and elbows along the current bend plane.
       const axis = leg ? lateral.clone() : new V().crossVectors(ab, bc)
       if (axis.lengthSq() < 0.001) axis.copy(lateral).negate()
       axis.normalize()
       const bend = Math.atan2(new V().crossVectors(ab, bc).dot(axis), ab.dot(bc))
-      connect(upper, lower, axis, [-0.06 - bend, (leg ? 2.25 : 2.43) - bend])
+      connect(upper, lower, axis, [(leg ? -0.06 : 0.04) - bend, (leg ? 2.25 : 2.18) - bend])
     }
 
   const hat = rig.body.getObjectByName('LooseHat')

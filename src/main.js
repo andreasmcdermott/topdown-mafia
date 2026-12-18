@@ -2,10 +2,10 @@ import './style.css'
 import * as T from 'three'
 import { loadModels } from './assets.js'
 import { street } from './street.js'
-import { Game, STEP } from './sim.js'
+import { Game, STEP, difficulties } from './sim.js'
 import { initPhysics } from './ragdolls.js'
 import { makeView } from './gameview.js'
-import { enableAudio, toggleSound, sound } from './audio.js'
+import { enableAudio, toggleSound, sound, setMix, setVolumes, nextTrack } from './audio.js'
 
 const paths = import.meta.glob(['../models/*.glb', '!../models/Lark.glb'], {
   query: '?url',
@@ -13,6 +13,36 @@ const paths = import.meta.glob(['../models/*.glb', '!../models/Lark.glb'], {
   eager: true,
 })
 const $ = (id) => document.getElementById(id)
+const levels = Object.keys(difficulties)
+const settings = { music: 60, effects: 100, callouts: true, difficulty: 'Hard' }
+try {
+  const saved = JSON.parse(localStorage.getItem('marlowe.settings'))
+  if (levels.includes(saved?.difficulty)) settings.difficulty = saved.difficulty
+  if (typeof saved?.callouts === 'boolean') settings.callouts = saved.callouts
+  for (const name of ['music', 'effects'])
+    if (Number.isFinite(saved?.[name])) settings[name] = Math.max(0, Math.min(100, saved[name]))
+} catch { /* Offline files can have storage disabled. */ }
+function reflectSettings() {
+  for (const name of ['music', 'effects']) {
+    $(name).value = settings[name]
+    $(name).nextElementSibling.value = $(name).value + '%'
+  }
+  const level = difficulties[settings.difficulty]
+  for (const label of document.querySelectorAll('.difficulty span')) label.textContent = settings.difficulty
+  $('manual-time').textContent = 'Bullet time · ' + level.bulletTime + ' s'
+  $('difficulty-detail').textContent =
+    level.bulletTime + ' s bullet time · Guards aim for ' + level.Orchestra + '–' + level.Duet + ' s'
+  const button = $('settings').querySelector('[data-action="callouts"]')
+  button.setAttribute('aria-pressed', settings.callouts)
+  button.querySelector('span').textContent = settings.callouts ? 'On' : 'Off'
+  setVolumes(settings.music, settings.effects)
+  try { localStorage.setItem('marlowe.settings', JSON.stringify(settings)) } catch {}
+}
+reflectSettings()
+$('settings').addEventListener('input', (e) => {
+  settings[e.target.id] = e.target.valueAsNumber
+  reflectSettings()
+})
 const keys = new Set(),
   pointer = { x: innerWidth * 0.5, y: innerHeight * 0.22, down: false, pad: false }
 let renderer,
@@ -45,7 +75,22 @@ function clear() {
   rest = 0
 }
 function options() {
-  return Array.from(document.querySelectorAll(phase === 'menu' ? '#home button' : '#options button'))
+  if (phase === 'menu') return Array.from(document.querySelectorAll('#home button, #tools button'))
+  if (phase === 'settings') return Array.from(document.querySelectorAll('#settings input, #settings button, #options button'))
+  return Array.from($('options').querySelectorAll('button'))
+}
+function changeDifficulty(direction) {
+  const index = levels.indexOf(settings.difficulty)
+  settings.difficulty = levels[(index + direction + levels.length) % levels.length]
+  game.setDifficulty(settings.difficulty)
+  reflectSettings()
+}
+function adjustLevel(direction) {
+  const item = options()[select]
+  if (item?.dataset.action === 'difficulty') return changeDifficulty(direction)
+  if (item?.type !== 'range') return
+  item.stepUp(direction)
+  item.dispatchEvent(new Event('input', { bubbles: true }))
 }
 function highlight(next) {
   const buttons = options()
@@ -55,6 +100,7 @@ function highlight(next) {
 }
 function show(mode) {
   phase = mode
+  setMix(mode, mode === 'play' && game.slow)
   clear()
   select = 0
   const home = mode === 'menu',
@@ -69,29 +115,28 @@ function show(mode) {
   document.body.classList.toggle('slow', live && game.slow)
   if (!playing && !home) {
     const count = game.enemies.filter((e) => !e.alive).length
-    const [name, description, choices] = {
+    const [name, choices] = {
       pause: [
         'Paused',
-        '',
         [
           ['resume', 'Resume'],
           ['how', 'Controls'],
+          ['settings', 'Settings'],
           ['again', 'Restart'],
           ['menu', 'Main menu'],
         ],
       ],
-      how: ['Controls', '', [['back', 'Back']]],
+      settings: ['Settings', [['back', 'Back']]],
+      how: ['Controls', [['back', 'Back']]],
       won: [
         'All clear',
-        'All ' + count + ' guards down   ·   ' + elapsed.toFixed(1) + ' seconds',
         [
           ['again', 'Play again'],
           ['menu', 'Main menu'],
         ],
       ],
       dead: [
-        'Shot down',
-        count + ' of ' + game.enemies.length + ' guards down   ·   ' + elapsed.toFixed(1) + ' seconds',
+        game.deathByBat ? 'Knocked out' : 'Shot down',
         [
           ['again', 'Retry'],
           ['menu', 'Main menu'],
@@ -99,8 +144,12 @@ function show(mode) {
       ],
     }[mode]
     $('headline').textContent = name
-    $('description').textContent = description
-    $('description').hidden = !description
+    $('results').hidden = !['pause', 'dead', 'won'].includes(mode)
+    $('score').textContent = count + ' / ' + game.enemies.length
+    $('elapsed').textContent = elapsed.toFixed(1) + ' s'
+    $('shot-count').textContent = game.hits + ' / ' + game.fired
+    $('accuracy').textContent = game.fired ? Math.round(100 * game.hits / game.fired) + '%' : '—'
+    $('settings').hidden = mode !== 'settings'
     $('manual').hidden = mode !== 'how'
     $('options').innerHTML = choices
       .map(
@@ -118,7 +167,7 @@ function show(mode) {
   if (pointer.pad) highlight(0)
 }
 function start() {
-  game = new Game()
+  game = new Game(1929, settings.difficulty)
   view.reset(game)
   elapsed = 0
   padYaw = game.player.yaw
@@ -130,6 +179,12 @@ function start() {
 function action(cmd) {
   if (phase === 'loading') return
   enableAudio()
+  if (cmd === 'difficulty') changeDifficulty(1)
+  if (cmd === 'nextTrack') nextTrack()
+  if (cmd === 'callouts') {
+    settings.callouts = !settings.callouts
+    reflectSettings()
+  }
   if (cmd === 'audio') {
     $('audio').classList.toggle('mute', toggleSound())
     return
@@ -144,18 +199,24 @@ function action(cmd) {
   else if (cmd === 'resume') {
     show('play')
     blockFire = true
-  } else if (cmd === 'how') {
+  } else if (cmd === 'how' || cmd === 'settings') {
     back = phase
-    show('how')
+    show(cmd)
   } else if (cmd === 'back') show(back)
   else if (cmd === 'menu') show('menu')
 }
 function cancel() {
-  if (phase === 'how') action('back')
+  if (phase === 'how' || phase === 'settings') action('back')
   else if (phase === 'play') action('pause')
   else if (phase === 'pause') action('resume')
   else if (['won', 'dead'].includes(phase)) action('menu')
 }
+document.addEventListener('focusin', (e) => {
+  if (phase === 'settings') {
+    const index = options().indexOf(e.target)
+    if (index >= 0) highlight(index)
+  }
+})
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button')
   if (button) {
@@ -205,6 +266,11 @@ function queueDodge(direction) {
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   const k = e.code
+  if (['menu', 'settings'].includes(phase) && ['ArrowLeft', 'ArrowRight'].includes(k)) {
+    e.preventDefault()
+    adjustLevel(k === 'ArrowLeft' ? -1 : 1)
+    return
+  }
   if (k === 'Tab') {
     if (phase === 'play') e.preventDefault()
     return
@@ -275,6 +341,7 @@ function readInput() {
     if (edge(5)) toss = true
     if (edge(3)) action('again')
   } else if (phase !== 'ending') {
+    if (['menu', 'settings'].includes(phase) && (edge(14) || edge(15))) adjustLevel(edge(14) ? -1 : 1)
     if (edge(12) || (changed && notch === -1)) highlight(select - 1)
     if (edge(13) || (changed && notch === 1)) highlight(select + 1)
     if (edge(0)) options()[select]?.click()
@@ -297,7 +364,7 @@ function draw(now) {
   const dt = Math.min(0.083, Math.max(0, (now - last) / 1000))
   last = now
   const input = readInput()
-  if (phase === 'menu' || (phase === 'how' && back === 'menu')) {
+  if (phase === 'menu' || (['how', 'settings'].includes(phase) && back === 'menu')) {
     menu.update(dt, innerWidth / innerHeight)
     renderer.render(menu.scene, menu.cam)
   } else {
@@ -317,6 +384,7 @@ function draw(now) {
         tap = false
         rest -= STEP
       }
+      setMix('play', game.slow)
       view.update(game.time - t, dt, pointer)
       if (game.status !== 'playing') {
         sound(game.status)
@@ -338,9 +406,9 @@ async function boot() {
   resize()
   window.addEventListener('resize', resize)
   await Promise.all([loadModels(paths), initPhysics(), document.fonts.ready])
-  game = new Game()
+  game = new Game(1929, settings.difficulty)
   menu = street()
-  view = makeView(game)
+  view = makeView(game, settings)
   $('loading').hidden = true
   show('menu')
   renderer.setAnimationLoop(draw)

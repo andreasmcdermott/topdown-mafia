@@ -1,0 +1,59 @@
+Gilt & Lead — music and sound credits
+
+“Hard Boiled” by Kevin MacLeod (incompetech.com), ISRC USUAN1700076
+https://incompetech.com/music/royalty-free/mp3-royaltyfree/Hard%20Boiled.mp3
+
+“No Good Layabout” by Kevin MacLeod (incompetech.com), ISRC USUAN1100131
+https://incompetech.com/music/royalty-free/mp3-royaltyfree/NoGoodLayabout.mp3
+
+“Bass Walker” by Kevin MacLeod (incompetech.com), ISRC USUAN1200071
+https://incompetech.com/music/royalty-free/mp3-royaltyfree/Bass%20Walker.mp3
+
+All three tracks are licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Trimmed silence, adjusted loudness, faded endings and recompressed for the game.
+Playback volume and filtering change during play.
+
+The following recordings are available under CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The Free Firearm Sound Library
+Recorded by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney
+https://opengameart.org/content/the-free-firearm-sound-library
+
+Gun reload sounds by SpringySpringo
+https://opengameart.org/content/gun-reload-sounds
+
+Shotgun Reload Sound effects by zer0_sol
+https://opengameart.org/content/shotgun-reload-sound-effects
+
+75 CC0 breaking, falling, hit SFX by rubberduck
+https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+
+Glass Break by Till Behrend
+https://opengameart.org/content/glass-break
+
+Wet towel impacts by qubodup
+https://opengameart.org/content/40-wet-towel-clubpoundhitattack-sounds
+
+Metal impact sounds by Brian MacIntosh (BMacZero)
+https://opengameart.org/content/metal-impact-sounds
+
+Jump landing sound by MentalSanityOff
+https://opengameart.org/content/jump-landing-sound
+
+Excerpts edited, mixed and encoded for in-game playback.
+
+Recording notes
+Pearl & Onyx — 1911 A_42P
+Orchestra — Carl Gustav M45 G_31P layered with 1911 A_42P
+Duet — Winchester Model 12 K_22P and Mossberg Model 190 N_30P
+Handling — gunreload1.wav and an excerpt from 4 Shell Reload.mp3
+The audio preview in previews/Marlowe.mp3 uses the same sources.
+
+Piano notes
+Salamander Grand Piano V2 by Alexander Holm
+https://github.com/Tonejs/audio/tree/master/salamander
+Licensed under Creative Commons Attribution 3.0
+https://creativecommons.org/licenses/by/3.0/
+C4, C5 and C6 trimmed, faded, mixed to mono and re-encoded. Pitched during play.

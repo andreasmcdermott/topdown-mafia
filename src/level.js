@@ -46,6 +46,17 @@ export const portals = [
 ]
 // All footprints block walking. Only cover reaching the combat plane stops a ray.
 export const lowFurniture = { desk: 1.18, bar: 1.18, sofa: 0.61, rugTable: 0.99, pool: 0.99 }
+export const sceneryHeights = {
+  wall: 3.2,
+  door: 3.2,
+  column: 1.94,
+  shelf: 1.63,
+  ...lowFurniture,
+  crate: 1.58,
+  planter: 0.76,
+  piano: 1.44,
+}
+
 export const combatHeight = 1.27
 export const rect = (x, y, w, h, kind = 'wall', hp = Infinity) => ({
   x,
@@ -195,7 +206,7 @@ export const guards = [
     ],
   ],
   [
-    'Bruno',
+    'Slug',
     [
       [13.52, 6.79],
       [21.89, 6.79],
@@ -215,7 +226,7 @@ export const guards = [
     ],
   ],
   [
-    'Nell',
+    'Vince',
     [
       [26.7, 5.8],
       [33.66, 5.81],
@@ -226,7 +237,7 @@ export const guards = [
   ['Bruno', [[30.36, 2.15]], Math.PI * 0.66],
 
   // Lounge and cloakroom.
-  ['Nell', [[9.25, -1.35]], Math.PI * 0.7],
+  ['Vince', [[9.25, -1.35]], Math.PI * 0.7],
   [
     'Bruno',
     [
@@ -239,7 +250,7 @@ export const guards = [
   ],
   // Ballroom: two short beats and two sentries on opposite sides.
   [
-    'Nell',
+    'Slug',
     [
       [17.1, -7.9],
       [17.1, -1.6],
@@ -257,7 +268,7 @@ export const guards = [
     ],
   ],
   ['Nell', [[13.45, -2.5]], -0.48],
-  ['Bruno', [[26.55, -7.5]], 2.47],
+  ['Vince', [[26.55, -7.5]], 2.47],
   ['Nell', [[32, -8.18]], Math.PI / 2],
   // Supper club.
   ['Bruno', [[44, -8.15]], Math.PI / 2],
@@ -271,7 +282,7 @@ export const guards = [
     ],
   ],
   [
-    'Nell',
+    'Slug',
     [
       [40.5, -5.2],
       [40.5, 1.1],
@@ -290,9 +301,9 @@ export const guards = [
       [40.65, 5],
     ],
   ],
-  ['Bruno', [[42.7, 8.15]], 2.48],
+  ['Vince', [[42.7, 8.15]], 2.48],
   [
-    'Bruno',
+    'Slug',
     [
       [46.2, 4.9],
       [51.35, 4.9],
@@ -301,7 +312,7 @@ export const guards = [
     ],
   ],
   ['Nell', [[46.4, 10.16]], -1.1],
-  ['Nell', [[51.6, 10.16]], -2.1],
+  ['Vince', [[51.6, 10.16]], -2.1],
   [
     'Bruno',
     [

@@ -4,8 +4,9 @@ import { Ragdolls } from './ragdolls.js'
 import { propView } from './propview.js'
 import { hotel } from './hotel.js'
 import { effects } from './effects.js'
+import { casings } from './casings.js'
 import { sound } from './audio.js'
-import { dist, padAimDistance, weapons, STUN_SECONDS, THROW_SECONDS, DODGE_COOLDOWN } from './sim.js'
+import { dist, padAimDistance, usable, weapons, STUN_SECONDS, THROW_SECONDS, DODGE_COOLDOWN } from './sim.js'
 import { bounds, roomAt, rooms, walls, combatHeight } from './level.js'
 
 const $ = (s) => document.getElementById(s)
@@ -23,14 +24,18 @@ function arc(x, y, r, start, end, color, width = 2) {
   labels.lineWidth = width
   labels.stroke()
 }
-export function makeView(game) {
+const lines = ['There he is!', 'Get him!', 'Light him up!', 'I see him!']
+export function makeView(game, settings) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-10, 10, 7, -7, 0.1, 88)
   const partitions = walls()
   let ragdolls, looseView
   let mapOpacity = 1
   const level = hotel(scene, game),
-    fx = effects(scene)
+    fx = effects(scene, level.surfaces),
+    brass = casings(scene)
+  let callout, quiet = 0, line = 0
+  const spoke = new Set()
   let w,
     h,
     zoom,
@@ -42,6 +47,7 @@ export function makeView(game) {
   const focus = new T.Vector2(),
     actors = [],
     drops = [],
+    notes = [],
     alerts = []
   const localLight = new T.PointLight(0xffd294, 3.5, 5)
   scene.add(localLight)
@@ -52,6 +58,10 @@ export function makeView(game) {
     looseView ??= propView(scene, ragdolls.loose.items)
     looseView(ragdolls.loose, true)
     fx.reset()
+    brass.reset()
+    callout = null
+    quiet = 0
+    spoke.clear()
     shake = 0
     mapOpacity = 1
     step = 0
@@ -73,7 +83,7 @@ export function makeView(game) {
       actors.push(entry)
       entry.update(a, 0)
     }
-    alerts.length = 0
+    notes.length = alerts.length = 0
     for (const item of drops) if (item) item.visible = false
     // Each original weapon keeps its ID as it changes hands or flies through the air.
     for (const e of g.actors)
@@ -82,6 +92,8 @@ export function makeView(game) {
         if (e.gun === 'Twins') {
           for (const child of m.children) child.position.x *= 0.5
         }
+        if (e.gun === 'Bat') m.children[0].position.z = -0.355
+        if (e.gun === 'Revolver') m.children[0].position.z = -0.125
         scene.add(m)
         drops[e.id] = m
         m.visible = false
@@ -192,7 +204,38 @@ export function makeView(game) {
       labels.restore()
     }
   }
+  function speak(id) {
+    const guard = game.actors[id]
+    if (!settings.callouts || quiet > 0 || spoke.has(id) || !guard.alive || guard.reload) return
+    const [x, y] = pixel(guard, 2.22)
+    if (x < 60 || x > w - 60 || y < 52 || y > h) return
+    spoke.add(id)
+    const text = guard.gun === 'Bat' ? 'Batter up!' : lines[line++ % lines.length]
+    callout = { guard, text, remaining: 1.05 }
+    quiet = 3
+  }
+  function drawCallout(x, y) {
+    labels.save()
+    labels.globalAlpha = Math.min(1, callout.remaining * 5)
+    labels.font = '600 16px "Barlow Condensed"'
+    const width = Math.ceil(labels.measureText(callout.text).width / 2) + 10
+    labels.translate(x, y - 34)
+    labels.fillStyle = '#ffedc9'
+    labels.beginPath()
+    labels.roundRect(-width, -12, width * 2, 24, 5)
+    labels.moveTo(-5, 11)
+    labels.lineTo(0, 16)
+    labels.lineTo(5, 11)
+    labels.fill()
+    labels.shadowBlur = 0
+    labels.fillStyle = '#241711'
+    labels.fillText(callout.text, 0, 5)
+    labels.restore()
+  }
   function drawMarks(dt, pointer) {
+    quiet -= dt
+    if (callout && ((callout.remaining -= dt) <= 0 || !callout.guard.seen || !settings.callouts))
+      callout = null
     labels.clearRect(0, 0, w, h)
     labels.shadowBlur = 4
     labels.shadowColor = '#090308'
@@ -231,7 +274,23 @@ export function makeView(game) {
       const alert = e.state === 'attack',
         hunt = e.state !== 'patrol'
       const c = alert ? '#ff513b' : hunt ? '#ffcc70' : '#ff9878'
-      if (alert && e.aim > 0.16) {
+      if (e.swing?.time < 0) {
+        const { yaw, time, windup } = e.swing
+        const { reach, halfArc } = weapons.Bat
+        const [sx, sy] = pixel(e)
+        const radius = (reach * h) / zoom
+        labels.save()
+        labels.translate(sx, sy)
+        labels.scale(1, Math.sin(tilt))
+        labels.beginPath()
+        labels.moveTo(0, 0)
+        labels.arc(0, 0, radius, yaw - halfArc, yaw + halfArc)
+        labels.closePath()
+        labels.fillStyle = 'rgba(255,55,30,' + (0.32 + 0.22 * time / windup) + ')'
+        labels.fill()
+        arc(0, 0, radius, yaw - halfArc, yaw + halfArc, c, 2)
+        labels.restore()
+      } else if (alert && e.aim > 0.16) {
         const [sx, sy] = pixel(e, combatHeight),
           [ex, ey] = pixel(
             { x: e.x + Math.cos(e.lock) * dist(e, p), y: e.y + Math.sin(e.lock) * dist(e, p) },
@@ -256,6 +315,8 @@ export function makeView(game) {
         labels.fillStyle = c
         labels.font = '600 18px "Barlow Condensed"'
         labels.fillText(alert ? '!' : '?', x, y + 2)
+        if (alert && callout?.guard === e && p.alive && x > 60 && x < w - 60 && y > 52 && y === uy)
+          drawCallout(x, y)
         arc(x, y - 4, 11.2, -Math.PI / 2, -Math.PI / 2 + Math.min(e.aim, 1) * tau, c, 2.6)
       } else {
         labels.beginPath()
@@ -266,7 +327,7 @@ export function makeView(game) {
       }
     }
     for (const d of game.drops) {
-      if (!d.ammo && p.gun) continue
+      if (!usable(d) && p.gun) continue
       const [x, y] = pixel(d, 0.12)
       const c = game.near === d ? '#fff1cf' : '#ffc85d'
       arc(x, y, Math.max(13, (0.69 * h) / zoom), 0, tau, c, 1.5)
@@ -274,7 +335,22 @@ export function makeView(game) {
       labels.fillStyle = c
       labels.font = '600 15px "Barlow Condensed"'
       labels.textAlign = 'center'
-      labels.fillText(d.gun.toUpperCase() + '  ·  ' + d.ammo, x, y + (1.02 * h) / zoom)
+      const label = d.gun === 'Bat' ? 'BAT' : d.gun.toUpperCase() + '  ·  ' + d.ammo
+      labels.fillText(label, x, y + (1.02 * h) / zoom)
+    }
+    if (notes.length) {
+      labels.save()
+      labels.font = 'bold 21px serif'
+      labels.textAlign = 'center'
+      labels.fillStyle = '#ffe69e'
+      for (const note of notes) {
+        note.age += dt
+        const [x, y] = pixel(note, 1.72)
+        labels.globalAlpha = Math.max(0, 1 - note.age / 0.78)
+        labels.fillText('♪', x + 8 * Math.sin(note.age * 8), y - 58 * note.age)
+      }
+      labels.restore()
+      while (notes[0]?.age >= 0.78) notes.shift()
     }
     for (const a of alerts) {
       a.age += dt
@@ -311,10 +387,14 @@ export function makeView(game) {
       d?.id,
       !!d?.stun,
       game.slow,
+      game.slowExhausted,
       game.throws.length,
       startTime < 5,
     ].join('/')
     if (p.dodgeCool) $('dodge').style.setProperty('--ready', 100 * (1 - p.dodgeCool / DODGE_COOLDOWN) + '%')
+    const charge = $('charge')
+    const fraction = game.slowRemaining / game.difficulty.bulletTime
+    if (charge.value !== fraction) charge.value = fraction
     if (id === stamp) return
     stamp = id
     $('room').textContent = rooms[roomAt(p)].name
@@ -328,29 +408,31 @@ export function makeView(game) {
     $('gun').textContent = p.gun ? weapons[p.gun].name : 'Unarmed'
     $('ammo').hidden = !p.gun
     $('ammo').dataset.gun = p.gun || ''
-    $('ammo').innerHTML = '<span>' + String(p.ammo).padStart(2, '0') + '</span>' + '<i></i>'.repeat(p.ammo)
-    $('empty').hidden = p.ammo !== 0 || (!!d && (!p.gun || !!d.ammo))
+    const bat = p.gun === 'Bat'
+    if (bat) $('ammo').textContent = (pointer.pad ? 'RT' : 'Left click') + ' · Swing'
+    else $('ammo').innerHTML = '<span>' + String(p.ammo).padStart(2, '0') + '</span>' + '<i></i>'.repeat(p.ammo)
+    $('empty').hidden = usable(p) || (!!d && (!p.gun || usable(d)))
     const key = pointer.pad ? 'X' : 'E'
     if (!p.gun) $('empty').textContent = game.throws.length ? 'Weapon in flight' : key + ' · Pick up or steal'
     else
-      $('empty').textContent = game.drops.some((item) => item.ammo > 0)
+      $('empty').textContent = game.drops.some(usable)
         ? 'Empty · Find a drop'
         : 'Empty · ' + (pointer.pad ? 'RB' : 'Right click') + ' to stun'
     $('dodge').classList.toggle('recovering', !!p.dodgeCool)
     $('dodge').classList.toggle('active', !!p.dodge)
     $('dodgekey').textContent = pointer.pad ? 'A' : 'Space'
-    $('slowkey').textContent = game.slow ? 'Active' : pointer.pad ? 'LT' : 'Shift'
-    $('hint').hidden = startTime >= 5 || !!d || !p.gun
+    $('slowkey').textContent = game.slow ? 'Active' : game.slowExhausted ? 'Release' : pointer.pad ? 'LT' : 'Shift'
+    $('hint').hidden = startTime >= 5 || !!d || !p.gun || bat
     $('hint').textContent = pointer.pad
       ? 'Left stick · Move　/　Right stick · Aim　/　RT · Fire　/　RB · Throw'
       : 'WASD · Move　/　Left click · Fire　/　Right click · Throw　/　E · Swap'
     $('take').hidden = !d
     if (d) {
       const action = d.stun ? 'Steal' : 'Take'
-      $('take').textContent =
-        d.ammo || !p.gun
-          ? `${key} / ${action} ${weapons[d.gun].name} · ${d.ammo} ${d.ammo === 1 ? 'round' : 'rounds'}`
-          : 'Empty weapon'
+      const rounds = d.gun === 'Bat' ? '' : ` · ${d.ammo} ${d.ammo === 1 ? 'round' : 'rounds'}`
+      $('take').textContent = usable(d) || !p.gun
+        ? `${key} / ${action} ${weapons[d.gun].name}${rounds}`
+        : 'Empty weapon'
     }
   }
   function update(dt, elapsed, pointer) {
@@ -363,8 +445,21 @@ export function makeView(game) {
     }
     for (const e of game.events) {
       const vol = 1 / (1 + dist(e, p) * 0.115)
-      sound(e.type === 'fire' && e.gun === 'Duet' ? 'Duet' : e.type, slow, (e.x - p.x) / 11, vol)
-      if (['blood', 'fire', 'smash', 'impact'].includes(e.type)) fx.spawn(e)
+      let cue = e.type
+      if (e.type === 'alert') speak(e.id)
+      if (e.type === 'piano' && (!notes.length || notes.at(-1).age > 0.07))
+        notes.push({ ...e, age: 0 })
+      if (e.type === 'blood' && e.id === 0) cue = 'playerHit'
+      if (e.type === 'impact' && ['shelf', 'crate', 'door', 'piano'].includes(e.kind)) cue = 'wood'
+      if (e.type === 'smash' && e.kind === 'planter') cue = 'shatter'
+      if (e.type === 'fire' || e.type === 'reload' || e.type === 'eject') {
+        brass.eject(e)
+        if (e.type === 'fire') cue = e.gun
+        else if (e.type === 'eject') cue = 'clatter'
+        else if (e.gun === 'Duet') cue = 'shells'
+      }
+      sound(cue, slow, (e.x - p.x) / 11, vol, e)
+      if (['blood', 'fire', 'smash', 'impact'].includes(e.type)) fx.spawn(e, game)
       if (e.type === 'fire') {
         shake = Math.max(shake, e.id ? 0.032 : 0.115)
         if (e.id) alerts.push({ ...e, age: 0 })
@@ -382,7 +477,7 @@ export function makeView(game) {
     ragdolls.tick(
       dt,
       (x, y) => sound('land', slow, (x - p.x) / 11, 1 / (1 + Math.hypot(x - p.x, y - p.y) * 0.15)),
-      fx.pool,
+      (x, y) => fx.pool(x, y, game),
     )
     looseView(ragdolls.loose)
     if (!p.dodge && p.speed > 1 && (step -= dt) < 0) {
@@ -416,6 +511,9 @@ export function makeView(game) {
       m.rotation.set(0, d.id * 2 + 0.6, d.gun === 'Twins' ? 0 : Math.PI / 2, 'YXZ')
       m.position.set(d.x, 0.194 + 0.032 * Math.sin(game.time * 4), d.y)
     }
+    brass.tick(game, dt, (r) => {
+      sound('casing', slow, (r.x - p.x) / 11, (r.shell ? 0.65 : 1) / (1 + dist(r, p) * 0.22))
+    })
     fx.tick(game, dt)
     drawMarks(elapsed, pointer)
     hud(pointer)

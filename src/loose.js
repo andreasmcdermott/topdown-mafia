@@ -1,4 +1,5 @@
 import { ballHeight, ballRadius, tableLayout, strikeBall, stepBall } from './billiards.js'
+import { Fixtures } from './fixtures.js'
 import { Glass } from './glass.js'
 import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
@@ -122,6 +123,10 @@ export class LooseProps {
         })
       }
     }
+    // Sweeps and rigid-body sync only need the loose tabletop items.
+    this.tabletop = this.items.filter((item) => item.rb)
+    this.fixtures = new Fixtures(world, game)
+    this.items.push(...this.fixtures.items)
   }
   sweep(x, y, motion, hit) {
     const dx = motion.x - x,
@@ -130,6 +135,10 @@ export class LooseProps {
     if (!lengthSq) return
     // A dive brushes a wider strip of the tabletop, once per item per vault.
     const vault = motion.vault
+    if (!vault) {
+      this.fixtures.strike(x, y, motion, hit)
+      if (this.fixtures.moving.size) this.active = true
+    }
     const power = motion.impact ?? 1
     const volley = vault ?? motion.volley ?? motion.id ?? motion
     const dir = vault ? motion.dodgeDir : motion.dir
@@ -143,7 +152,7 @@ export class LooseProps {
       this.active = true
     }
     let sound
-    for (const item of this.items) {
+    for (const item of this.tabletop) {
       const { position: p, type, rb } = item
       if (!rb || item.broken || item.pocket || item.volley === volley || p.y < 0.84 || p.y > 1.95) continue
       const u = p.x - x,
@@ -195,8 +204,9 @@ export class LooseProps {
     for (const ball of this.balls) stepBall(ball, dt, this.game)
   }
   sync(dt) {
-    this.active = this.glass.sync(dt)
-    for (const item of this.items) {
+    const moving = this.fixtures.sync(dt)
+    this.active = this.glass.sync(dt) || moving
+    for (const item of this.tabletop) {
       const { rb, position, rotation } = item
       if (item.table) {
         if (!item.pocketed && (!item.sleeping || !rb.isSleeping())) this.active = true

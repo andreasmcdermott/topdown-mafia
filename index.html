@@ -33,9 +33,16 @@
             /></svg
           >Controls
         </button>
+        <button class="secondary difficulty" data-action="difficulty">Difficulty <span></span></button>
       </div>
     </section>
     <div id="tools" hidden>
+      <button aria-label="Settings" title="Settings" data-action="settings">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 6h8m4 0h6M3 12h2m4 0h12M3 18h11m4 0h3"/>
+          <circle cx="13" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>
+        </svg>
+      </button>
       <button id="audio" aria-label="Toggle sound" title="Sound" data-action="audio">
         <svg viewBox="0 0 24 24">
           <path d="M3 9H7L12 5V19L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19" />
@@ -59,7 +66,10 @@
       </div>
       <div id="abilities">
         <div id="dodge"><span id="stride">»</span> Dodge <kbd id="dodgekey">Space</kbd></div>
-        <div id="slow"><span id="clock">◷</span> Bullet time <kbd id="slowkey">Shift</kbd></div>
+        <div id="slow">
+          <span id="clock">◷</span> Bullet time <kbd id="slowkey">Shift</kbd>
+          <progress id="charge" aria-label="Bullet time remaining" value="1"></progress>
+        </div>
       </div>
       <div id="take" hidden></div>
       <div id="hint" hidden></div>
@@ -69,7 +79,12 @@
       <div class="modal">
         <div id="chapter" class="city"><i></i><span>The Marlowe</span><i></i></div>
         <h2 id="headline"></h2>
-        <p id="description"></p>
+        <dl id="results" hidden>
+          <div><dt>Guards down</dt><dd id="score"></dd></div>
+          <div><dt>Time</dt><dd id="elapsed"></dd></div>
+          <div><dt>Hits / shots</dt><dd id="shot-count"></dd></div>
+          <div><dt>Accuracy</dt><dd id="accuracy"></dd></div>
+        </dl>
         <div id="manual" hidden>
           <table>
             <thead>
@@ -91,7 +106,7 @@
                 <td>Right stick</td>
               </tr>
               <tr>
-                <td>Fire</td>
+                <td>Fire / swing</td>
                 <td>Left click</td>
                 <td>RT / R2</td>
               </tr>
@@ -106,9 +121,9 @@
                 <td>Left stick + A / Cross</td>
               </tr>
               <tr>
-                <td>Bullet time · hold</td>
-                <td>Shift</td>
-                <td>LT / L2</td>
+                <td id="manual-time"></td>
+                <td>Hold Shift</td>
+                <td>Hold LT / L2</td>
               </tr>
               <tr>
                 <td>Pick up / steal</td>
@@ -130,6 +145,18 @@
           <p>
             One shot kills. Throw to stun, then move close to steal or recover a weapon. You can see, shoot
             and dodge over tables. Pillars and shelves provide cover.
+          </p>
+        </div>
+        <div id="settings" hidden>
+          <label>Music <input type="range" id="music" step="10" /><output for="music"></output></label>
+          <label>Effects <input type="range" id="effects" step="10" /><output for="effects"></output></label>
+          <button class="difficulty" data-action="difficulty">Difficulty <span></span></button>
+          <small id="difficulty-detail"></small>
+          <button data-action="callouts">Guard callouts <span></span></button>
+          <button data-action="nextTrack" aria-label="Next track">Next track <span id="track"></span></button>
+          <p>Music by Kevin MacLeod (incompetech.com)<br />
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+            · Edited for gameplay
           </p>
         </div>
         <div id="options"></div>

@@ -8,7 +8,21 @@ const felt = [0xffbf35, 0xeb5836, 0x291f25, 0xfaf0d2, 0x96b7d9]
 function shape(kind, variant) {
   const b = builder()
   const brass = 0xdca65a
-  if (kind === 'candle') {
+  if (kind === 'stone') {
+    b.box(0, 0, 0, 0.169, 0.169, 0.18, 0x59545a)
+    b.box(0, 0, 0.076, 0.164, 0.164, 0.035, 0x965b32)
+  } else if (kind === 'key') {
+    b.box(0, 0, 0, 0.107, 0.275, 0.061, 0xffefd2)
+  } else if (kind === 'bell') {
+    b.tube(0, 0, 0.033, 0.212, 0.065, 0x21151d)
+    b.tube(0, 0, 0.075, 0.189, 0.038, brass, 'gold')
+    b.piece('orb', 0, 0, 0.095, 0.18, 0.18, 0.145, 0xffbf46, 'gold')
+    b.tube(0, 0, 0.243, 0.027, 0.09, 0x693c27)
+    b.tube(0, 0, 0.296, 0.074, 0.037, 0xffffbb, 'glow')
+  } else if (kind === 'coin') {
+    b.tube(0, 0, 0, 0.08, 0.036, 0xffb72f, 'gold')
+    for (const side of [-1, 1]) b.tube(0, 0, 0.019 * side, 0.054, 0.004, 0xffec85, 'glow')
+  } else if (kind === 'candle') {
     b.tube(0, 0, -0.19, 0.13, 0.05, brass, 'gold')
     b.tube(0, 0, -0.115, 0.048, 0.14, brass, 'gold')
     b.tube(0, 0, -0.048, 0.1, 0.044, brass, 'gold')
@@ -106,7 +120,7 @@ export function propView(scene, items) {
         if (!reset && !item.dirty) continue
         mesh.setMatrixAt(
           i,
-          item.broken || item.pocketed || (flame && !item.lit)
+          item.hidden || item.broken || item.pocketed || (flame && !item.lit)
             ? hide
             : transform.compose(item.position, item.rotation, size),
         )
