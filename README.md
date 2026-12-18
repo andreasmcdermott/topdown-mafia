@@ -75,7 +75,7 @@ Click **Difficulty** on the title screen or in Settings to cycle through the mod
 | Medium | 0.70 s | 0.82 s | 0.75 s | 0.48 s | 3 s |
 | Hard | 0.40 s | 0.50 s | 0.45 s | 0.36 s | 2 s |
 
-Aim times start once the guard is facing Rook. River Run gunmen use Vince’s revolver timing. Bruno keeps firing at the same rate once he starts a burst. One hit still kills on every difficulty.
+Aim times start once the guard is facing Rook. On River Run, gunmen aim for 0.85 s on Easy, 0.60 s on Medium and 0.35 s on Hard. One hit kills Rook on foot or when exposed in River Run. In The Getaway, enemy fire damages the car and the twentieth hit wrecks it.
 
 ### Sound and callouts
 

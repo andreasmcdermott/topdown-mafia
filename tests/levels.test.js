@@ -202,8 +202,90 @@ test('toll booths block shots and crossing is survivable without firing at every
   }
 })
 
+test('River Run uses faster aim at each difficulty and a single duck covers a Tommy burst', () => {
+  const wave = river.waves.find((w) => w[4] === 'Orchestra')
+  for (const level of Object.keys(difficulties)) {
+    const g = new Crossing({ ...river, passes: [], waves: [[0, ...wave.slice(1)]] }, level)
+    const e = g.enemies[0]
+    let alert, first
+    for (let i = 0; i < 4 / STEP && g.player.car.holes.length < 3; i++) {
+      g.tick({ dodge: e.aim > 0.7 && !e.remainingShots })
+      if (e.aim) alert ??= g.time
+      if (e.remainingShots) first ??= g.time
+    }
+    assert.ok(Math.abs(first - alert - river.aimSeconds[level]) < STEP * 1.01)
+    assert.ok(river.aimSeconds[level] < difficulties[level].Revolver)
+    assert.equal(g.events.filter((event) => event.type === 'Orchestra').length, 3)
+    assert.equal(g.events.filter((event) => event.type === 'dodge').length, 1)
+    assert.equal(g.player.car.holes.length, 3)
+    assert.ok(g.player.alive)
+  }
+})
+
+test('the two River Run passes clear live traffic and give Rook temporary cover', () => {
+  const g = new Crossing(river, 'Medium')
+  const passes = []
+  for (let i = 0; i < 25 / STEP && g.status === 'playing'; i++) {
+    g.tick({ dodge: g.enemies.some((e) => e.active && e.aim > 0.75) })
+    const p = g.player
+    const cars = [p.car, ...g.traffic, ...g.enemies.filter((e) => e.active).map((e) => e.car)]
+    for (const [index, car] of cars.entries()) {
+      for (const other of cars.slice(index + 1))
+        assert.ok(Math.abs(car.x - other.x) > 4.5 || Math.abs(car.y - other.y) > 2)
+      for (const b of g.booths)
+        assert.ok(Math.abs(car.x - b.x) > 5.1 || Math.abs(car.y - b.y) > 1.4)
+    }
+    for (const car of g.traffic) {
+      if (Math.abs(car.x) > 1e-6) continue
+      const side = Math.sign(p.y)
+      passes.push(side)
+      assert.ok(Math.abs(p.car.y) > 3)
+      assert.equal(g.advance({ x: p.x, y: p.y, vx: 0, vy: -side * 31, player: true }, 0.2), false)
+      assert.equal(car.holes.length, 1)
+      assert.ok(g.enemies.every((e) => !e.aim))
+    }
+  }
+  assert.deepEqual(passes, [1, -1])
+  assert.equal(g.status, 'won')
+})
+
+test('Getaway gunners warn, fire repeatedly and wreck a Lark that slows alongside', () => {
+  for (const level of Object.keys(difficulties)) {
+    const g = new Escape(getaway, level)
+    const rival = g.rivals[0]
+    let warning, first
+    for (let i = 0; i < 8 / STEP && g.status === 'playing'; i++) {
+      g.tick(g.distance < 28 ? { gas: 1 } : { brake: 1 })
+      if (rival.gunner.aim) warning ??= g.time
+      if (rival.gunner.flash) first ??= g.time
+    }
+    assert.ok(Math.abs(first - warning - getaway.aimSeconds[level]) < STEP * 1.01)
+    assert.equal(g.status, 'dead')
+    assert.equal(g.integrity, 0)
+    assert.ok(g.player.car.wrecked)
+    assert.equal(g.player.car.holes.length, getaway.integrity)
+    assert.ok(g.events.filter((event) => event.type === 'Orchestra').length >= getaway.integrity)
+    assert.ok(g.time < g.limit)
+  }
+})
+
+test('a fast sideswipe preempts fire and a late one stops further damage', () => {
+  for (const distance of [32, 45]) {
+    const g = new Escape(getaway, 'Hard')
+    const rival = g.rivals[0]
+    for (let i = 0; i < 5 / STEP && !rival.hit; i++) g.tick({ gas: 1, x: g.distance >= distance ? 1 : 0 })
+    assert.ok(rival.hit)
+    assert.equal(g.integrity === getaway.integrity, distance === 32)
+    assert.ok(g.integrity > 0)
+    g.events.length = 0
+    for (let i = 0; i < 1 / STEP; i++) g.tick({ gas: 1 })
+    assert.equal(g.takedowns, 1)
+    assert.ok(!g.events.some((event) => event.type === 'Orchestra'))
+  }
+})
+
 test('escape timer starts on throttle, braking works and repeated collisions cost the race', () => {
-  const g = new Escape(getaway, 'Hard')
+  const g = new Escape({ ...getaway, rivals: [] }, 'Hard')
   for (let i = 0; i < 120; i++) g.tick({})
   assert.equal(g.time, 0)
   for (let i = 0; i < 120; i++) g.tick({ gas: 1 })
@@ -212,6 +294,7 @@ test('escape timer starts on throttle, braking works and repeated collisions cos
   assert.ok(g.speed < speed)
   for (let i = 0; i < 36 / STEP; i++) g.tick({ gas: 1 })
   assert.equal(g.status, 'dead')
+  assert.equal(g.time, g.limit)
   assert.ok(g.crashes > 1)
   assert.ok(g.distance > 300 && g.distance < getaway.length)
 })

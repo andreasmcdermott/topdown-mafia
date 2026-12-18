@@ -8,14 +8,20 @@ export const river = {
   length: 264,
   speed: 11,
   halfWidth: 5.3,
-  // Entry time, lane, seconds alongside, overtaking direction.
+  aimSeconds: { Easy: 0.85, Medium: 0.6, Hard: 0.35 },
+  // Entry time, lane, seconds alongside, overtaking direction, weapon.
   waves: [
-    [0, -1, 4, 1],
-    [5.6, 1, 4, -1],
-    [7.2, -1, 4, 1],
-    [13.25, 1, 4, 1],
-    [15.1, -1, 5.4, -1],
-    [19.1, 1, 4, 1],
+    [0, -1, 4, 1, 'Revolver'],
+    [5.6, 1, 4, -1, 'Orchestra'],
+    [6.4, -1, 4, 1, 'Revolver'],
+    [13.25, 1, 4, 1, 'Orchestra'],
+    [14.4, -1, 3.5, -1, 'Orchestra'],
+    [19.1, 1, 4, 1, 'Revolver'],
+  ],
+  // Time alongside a slower car in the centre lane, passing side, traffic speed.
+  passes: [
+    [2.6, 1, 5],
+    [21.9, -1, 5],
   ],
   booths: [135, 145, 155],
 }
@@ -26,6 +32,8 @@ export const getaway = {
   length: 540,
   halfWidth: 6.6,
   limits: { Easy: 35, Medium: 33, Hard: 31 },
+  integrity: 20,
+  aimSeconds: { Easy: 1.25, Medium: 1, Hard: 0.8 },
   targets: { Easy: 1, Medium: 2, Hard: 3 },
   // Bridge centerline offsets in metres. Both the road and the tires follow these bends.
   bends: [
@@ -105,6 +113,14 @@ function local(point, car) {
   return { x: dx * c + dy * s, y: dy * c - dx * s }
 }
 
+function seat(car, x, y, heading = car.heading) {
+  const c = Math.cos(heading),
+    s = Math.sin(heading)
+  return { x: car.x + x * c - y * s, y: car.y + y * c + x * s }
+}
+
+export const passengerSeat = { x: -0.32, y: 0.36 }
+
 const occupant = (gun, x, y) => ({
   x,
   y,
@@ -119,59 +135,118 @@ const occupant = (gun, x, y) => ({
   ammo: weapons[gun].capacity,
   dodgeCool: 0,
   duck: 0,
+  aim: 0,
 })
 
-export class Crossing extends Run {
+class RoadRun extends Run {
   constructor(map, difficulty) {
     super(difficulty)
     this.map = map
+    this.aimSeconds = map.aimSeconds[difficulty]
+  }
+  setDifficulty(name) {
+    super.setDifficulty(name)
+    this.aimSeconds = this.map.aimSeconds[name]
+  }
+  shoot(a, target) {
+    const gun = weapons[a.gun]
+    a.cool = gun.interval
+    a.flash = 0.065
+    const player = a === this.player
+    const offset = player ? a.side * pistol.offset * 0.86 : 0
+    const reach = a.gun === 'Orchestra' ? 0.84 : 0.58
+    const x = a.x + reach * Math.cos(a.yaw) - offset * Math.sin(a.yaw)
+    const y = a.y + reach * Math.sin(a.yaw) + offset * Math.cos(a.yaw)
+    const dir = target ? angle({ x, y }, target) : a.yaw
+    const vx = Math.cos(dir) * gun.speed + a.vx
+    const vy = Math.sin(dir) * gun.speed
+    this.shots.push({ x, y, vx, vy, player })
+    this.events.push({ type: a.gun, x, y, dir })
+  }
+  damage(car, x, y, dir) {
+    const point = local({ x, y }, car)
+    const sedan = car !== this.player.car
+    const side = Math.sign(point.y) || 1
+    // Windshield, door panes, and headlamp lenses break independently.
+    let pane
+    if (point.x > 1.68) pane = 'lamp' + side
+    else if (sedan && point.x < 0.42) {
+      if (point.x < -2) pane = 'rear'
+      else if (point.x > 0.23) pane = 'front'
+      else pane = 'side' + side
+    } else if (!sedan && point.x > -0.16 && point.x < 0.42) pane = 'front'
+    const shatter = pane && !car.broken.has(pane)
+    if (shatter) car.broken.add(pane)
+    // Continue a short way across the panel to show the strike from above.
+    const inset = 0.19 + (car.holes.length % 4) * 0.085
+    car.holes.push({
+      x: clamp(point.x + Math.cos(dir - car.heading) * inset, -1.94, 1.77),
+      y: clamp(point.y + Math.sin(dir - car.heading) * inset, -0.62, 0.62),
+    })
+    this.events.push({ type: shatter ? 'glass' : 'metal', x, y, dir })
+  }
+}
+
+export class Crossing extends RoadRun {
+  constructor(map, difficulty) {
+    super(map, difficulty)
     this.distance = 0
     this.speed = map.speed
-    this.player = occupant('Twins', -0.32, 0.36)
+    this.player = occupant('Twins', passengerSeat.x, passengerSeat.y)
     this.player.car = vehicle(0, 0)
     this.player.reload = 0
     this.breaches = []
-    this.enemies = map.waves.map(([start, lane, duration, direction]) => ({
-      ...occupant('Revolver', -direction * 12, lane * 2.48),
+    this.enemies = map.waves.map(([start, lane, duration, direction, gun]) => ({
+      ...occupant(gun, -direction * 12, lane * 2.48),
       start,
       lane,
       duration,
       direction,
       car: vehicle(-direction * 12 + 0.15, lane * 3.56),
       active: false,
-      aim: 0,
+      remainingShots: 0,
     }))
     this.booths = map.booths.flatMap((d) => [-1, 1].map((s) => ({ x: d, y: s * 1.76, w: 5.6, h: 0.86, d })))
+    this.traffic = map.passes.map(([time, side, speed]) => ({
+      ...sedan(time * (this.speed - speed), 0, speed),
+      time,
+      side,
+    }))
+    this.obstacles = [...this.booths, ...this.traffic]
     this.nextShot = 0
   }
-  fire(a, target) {
-    const player = a === this.player
-    if (player) {
-      this.fired++
-      a.side *= -1
-      a.ammo--
-      if (!a.ammo) {
-        a.reload = reloadSeconds
-        this.events.push({ type: 'reload', x: a.x, y: a.y })
-      }
+  drive(dt) {
+    const p = this.player
+    const car = p.car
+    let y = 0
+    for (const o of this.traffic) {
+      o.x = (o.time - this.time) * (this.speed - o.speed)
+      // Ease out, hold the passing lane until the rear bumper clears, then merge.
+      const t = clamp((2.15 - Math.abs(o.time - this.time)) / 1.55, 0, 1)
+      y += o.side * 3.38 * t * t * (3 - 2 * t)
     }
-    const gun = weapons[a.gun]
-    a.cool = player ? gun.interval : 0.62
-    a.flash = 0.065
-    const offset = player ? a.side * pistol.offset * 0.86 : 0
-    const x = a.x + 0.58 * Math.cos(a.yaw) - offset * Math.sin(a.yaw)
-    const y = a.y + 0.58 * Math.sin(a.yaw) + offset * Math.cos(a.yaw)
+    const lateral = (y - car.y) / dt
+    car.roll = -lateral * 0.018
+    car.heading = Math.atan2(lateral, this.speed)
+    car.y = y
+    const pos = seat(car, passengerSeat.x, passengerSeat.y)
+    p.vy = (pos.y - p.y) / dt
+    Object.assign(p, pos)
+  }
+  fire(target) {
+    const p = this.player
+    this.fired++
+    p.side *= -1
+    p.ammo--
+    if (!p.ammo) {
+      p.reload = reloadSeconds
+      this.events.push({ type: 'reload', x: p.x, y: p.y })
+    }
     const reticle =
-      target && Math.hypot(target.x - a.x, target.y - a.y) > 1
+      target && Math.hypot(target.x - p.x, target.y - p.y) > 1
         ? target
-        : { x: a.x + Math.cos(a.yaw) * 3.1, y: a.y + Math.sin(a.yaw) * 3.1 }
-    const dir = player ? angle({ x, y }, reticle) : a.yaw
-    // Preserve the shooter's velocity after release. A passing gunman
-    // compensates for his own motion when sighting the stationary passenger.
-    const vx = Math.cos(dir) * gun.speed + a.vx
-    const vy = Math.sin(dir) * gun.speed
-    this.shots.push({ x, y, vx, vy, player })
-    this.events.push({ type: a.gun, x, y, dir })
+        : { x: p.x + Math.cos(p.yaw) * 3.1, y: p.y + Math.sin(p.yaw) * 3.1 }
+    this.shoot(p, reticle)
   }
   wreck(e, dt) {
     const car = e.car
@@ -215,52 +290,34 @@ export class Crossing extends Run {
     e.x = x
     e.car.x = x + 0.15
     const p = this.player
-    const flight = Math.hypot(e.x - p.x, e.y - p.y) / weapons.Revolver.speed
-    e.yaw = angle(e, { x: p.x - e.vx * flight, y: p.y })
+    const flight = Math.hypot(e.x - p.x, e.y - p.y) / weapons[e.gun].speed
+    e.yaw = angle(e, { x: p.x - e.vx * flight, y: p.y + p.vy * flight })
     // The gaps in the plaza are too brief to reacquire a target.
     // Suppress repeated false warnings until the last booth passes.
     const plaza = this.booths[0]?.x < 5 && this.booths.at(-1).x > -5
-    if (Math.abs(x) > 4.6 || plaza) {
-      e.aim = 0
+    if (Math.abs(x) > 4.6 || plaza || this.traffic.some((car) => hitBox(e, p, car) <= 1)) {
+      e.aim = e.remainingShots = 0
       return
     }
     if (e.cool > 0) return
     // Keep simultaneous attackers staggered enough to duck every volley.
     if (
       !e.aim &&
-      (this.time + this.difficulty.Revolver < this.nextShot ||
+      (this.time + this.aimSeconds < this.nextShot ||
         this.enemies.some((other) => other.active && other.alive && other.aim > 0))
     )
       return
     if (!e.aim) this.events.push({ type: 'alert', x: e.x, y: e.y })
-    e.aim += dt / this.difficulty.Revolver
-    if (e.aim >= 1) {
-      this.fire(e)
+    e.aim = Math.min(1, e.aim + dt / this.aimSeconds)
+    if (e.aim < 1) return
+    if (!e.remainingShots) e.remainingShots = e.gun === 'Orchestra' ? 3 : 1
+    this.shoot(e)
+    e.remainingShots--
+    if (!e.remainingShots) {
+      e.cool = 0.8
       this.nextShot = this.time + 1.07
       e.aim = 0
     }
-  }
-  damage(car, x, y, dir) {
-    const point = local({ x, y }, car)
-    const sedan = car !== this.player.car
-    const side = Math.sign(point.y) || 1
-    // Windshield, door panes, and headlamp lenses break independently.
-    let pane
-    if (point.x > 1.68) pane = 'lamp' + side
-    else if (sedan && point.x < 0.42) {
-      if (point.x < -2) pane = 'rear'
-      else if (point.x > 0.23) pane = 'front'
-      else pane = 'side' + side
-    } else if (!sedan && point.x > -0.16 && point.x < 0.42) pane = 'front'
-    const shatter = pane && !car.broken.has(pane)
-    if (shatter) car.broken.add(pane)
-    // Continue a short way across the panel to show the strike from above.
-    const inset = 0.19 + (car.holes.length % 4) * 0.085
-    car.holes.push({
-      x: clamp(point.x + Math.cos(dir - car.heading) * inset, -1.94, 1.77),
-      y: clamp(point.y + Math.sin(dir - car.heading) * inset, -0.62, 0.62),
-    })
-    this.events.push({ type: shatter ? 'glass' : 'metal', x, y, dir })
   }
   advance(s, dt) {
     const end = { x: s.x + s.vx * dt, y: s.y + s.vy * dt }
@@ -268,6 +325,13 @@ export class Crossing extends Run {
       victim = null,
       struck = null
     for (const b of this.booths) t = Math.min(t, hitBox(s, end, b))
+    for (const car of this.traffic) {
+      const hit = hitBox(s, end, car)
+      if (hit < t) {
+        t = hit
+        struck = car
+      }
+    }
     for (const a of s.player ? this.enemies : [this.player]) {
       if (s.player && !a.active) continue
       const hit = a.alive && !a.duck ? hitCircle(s, end, a) : Infinity
@@ -308,6 +372,7 @@ export class Crossing extends Run {
     if (this.status !== 'playing') return
     dt = this.clock(input, dt)
     this.distance = Math.min(this.time * this.speed, this.map.length)
+    this.drive(dt)
     for (const b of this.booths) b.x = b.d - this.distance
     const p = this.player
     for (const a of [p, ...this.enemies]) {
@@ -331,7 +396,7 @@ export class Crossing extends Run {
       this.events.push({ type: 'dodge', x: p.x, y: p.y })
     }
     for (const e of this.enemies) this.position(e, dt)
-    if (!p.duck && input.fire && !p.cool && p.ammo) this.fire(p, input.target)
+    if (!p.duck && input.fire && !p.cool && p.ammo) this.fire(input.target)
     this.shots = this.shots.filter((s) => this.advance(s, dt))
     if (!p.alive) this.status = 'dead'
     else if (this.distance >= this.map.length - 1e-8) this.status = 'won'
@@ -343,11 +408,11 @@ function sedan(x, y, speed) {
   return { ...vehicle(x, y), speed, yaw: 0, w: 4.45, h: 1.86, active: true, car: true }
 }
 
-export class Escape extends Run {
+export class Escape extends RoadRun {
   constructor(map, difficulty) {
-    super(difficulty)
-    this.map = map
-    this.player = { x: 0, y: 0, yaw: 0, alive: true }
+    super(map, difficulty)
+    this.player = { x: 0, y: 0, yaw: 0, alive: true, car: vehicle(0, 0) }
+    this.integrity = map.integrity
     this.enemies = []
     this.speed = this.distance = this.lateral = this.crashes = this.stun = 0
     this.started = false
@@ -357,6 +422,7 @@ export class Escape extends Run {
     this.rivals = map.rivals.map(([start, side, end]) => ({
       ...sedan(-14, 0, 0),
       rival: true,
+      gunner: occupant('Orchestra', 0, 0),
       start,
       side,
       end,
@@ -408,6 +474,39 @@ export class Escape extends Run {
     if (o.x < -4 || closingIn) o.y += turn
     else o.side = Math.sign(o.y - p.y) || o.side
     o.yaw = closingIn ? -o.side * 0.16 : 0
+  }
+  attack(o, dt) {
+    const a = o.gunner
+    a.flash = Math.max(0, a.flash - dt)
+    a.cool = Math.max(0, a.cool - dt)
+    if (!o.active || o.hit || o.repelled || this.distance >= o.end || o.x < -4) {
+      a.aim = 0
+      return
+    }
+    Object.assign(a, seat(o, -0.15, -o.side * 1.08, o.yaw))
+    a.vx = o.speed - this.speed
+    // Sweep the length of the Lark. A sharp change of course can spoil the shot.
+    const p = this.player
+    a.yaw = angle(a, { x: Math.sin(this.time * 13) * 1.6, y: p.y })
+    a.aim = Math.min(1, a.aim + dt / this.aimSeconds)
+    if (a.aim === 1 && !a.cool) this.shoot(a)
+  }
+  advance(s, dt) {
+    const car = this.player.car
+    const end = { x: s.x + s.vx * dt, y: s.y + s.vy * dt }
+    const t = hitBox(local(s, car), local(end, car), { x: 0, y: 0, w: 4.2, h: 1.7 })
+    if (t <= 1) {
+      this.damage(car, s.x + s.vx * dt * t, s.y + s.vy * dt * t, Math.atan2(s.vy, s.vx))
+      this.integrity--
+      if (!this.integrity) {
+        car.wrecked = true
+        this.player.alive = false
+        this.events.push({ type: 'crash', x: 0, y: car.y, dir: car.heading })
+      }
+      return false
+    }
+    Object.assign(s, end)
+    return Math.abs(s.x) < 12 && Math.abs(s.y) < this.map.halfWidth
   }
   traffic(o, dt) {
     o.x += (o.speed - this.speed) * dt
@@ -518,7 +617,12 @@ export class Escape extends Run {
         continue
       this.impact(o)
     }
-    if (this.distance >= this.map.length - 1e-8)
+    p.car.y = p.y
+    p.car.heading = p.yaw
+    for (const o of this.rivals) this.attack(o, dt)
+    this.shots = this.shots.filter((s) => p.alive && this.advance(s, dt))
+    if (!p.alive) this.status = 'dead'
+    else if (this.distance >= this.map.length - 1e-8)
       this.status = this.takedowns >= this.required ? 'won' : 'dead'
     else if (this.time >= this.limit) this.status = 'dead'
   }

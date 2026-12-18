@@ -546,7 +546,7 @@ td:not(:first-child) {
 #dodge.recovering { color: #b1a698; }
 #dodge.active { color: #ffcc74; }
 .slow #slow { color: #a0fffa; }
-#abilities progress {
+progress {
   appearance: none;
   height: 0.26em;
   width: clamp(72px, 10vw, 178px);
@@ -554,9 +554,9 @@ td:not(:first-child) {
   border: 0;
   background: #fff0d43b;
 }
-#abilities progress::-webkit-progress-bar { background: transparent; }
-#abilities progress::-webkit-progress-value { background: currentColor; }
-#abilities progress::-moz-progress-bar { background: currentColor; }
+progress::-webkit-progress-bar { background: transparent; }
+progress::-webkit-progress-value { background: currentColor; }
+progress::-moz-progress-bar { background: currentColor; }
 #release {
   position: absolute;
   bottom: 100%;
@@ -758,6 +758,21 @@ td:not(:first-child) {
   font-size: 2.2em;
   font-variant-numeric: tabular-nums;
 }
+#integrity {
+  display: flex;
+  align-items: center;
+  gap: .65em;
+  text-transform: uppercase;
+  font-size: .8em;
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: var(--gold);
+}
+#integrity progress {
+  height: .52em;
+  width: 8em;
+}
+#integrity.urgent,
 #timer.urgent { color: #ff785f; }
 #ram-goal {
   position: absolute;

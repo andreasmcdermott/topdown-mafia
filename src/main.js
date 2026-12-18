@@ -47,7 +47,7 @@ function reflectSettings(map = marlowe) {
         getaway.rivals.length +
         ' rivals off the bridge'
       : map === river
-        ? level.bulletTime + ' s bullet time · Gunmen aim for ' + level.Revolver + ' s'
+        ? level.bulletTime + ' s bullet time · Gunmen aim for ' + river.aimSeconds[settings.difficulty] + ' s'
         : level.bulletTime + ' s bullet time · Guards aim for ' + level.Orchestra + '–' + level.Duet + ' s'
   const button = $('settings').querySelector('[data-action="callouts"]')
   button.setAttribute('aria-pressed', settings.callouts)
@@ -127,9 +127,9 @@ function guide(map) {
   $('manual').querySelector('p').hidden = road
   $('mission').textContent = map === freight ? 'Clear Pier 7.' : 'Clear the Marlowe.'
   $('manual').querySelector('p:last-child').textContent = drive
-    ? 'Steer hard into the side of gold-striped cars when they pull alongside. Knock them off the bridge and reach Port Mercy before time runs out. Avoid green traffic.'
+    ? 'Ram gold-striped cars before the red bar fills. Their Tommy guns can wreck the Lark. Avoid green traffic and beat the clock.'
     : road
-      ? 'Survive the crossing. Duck as the warning ring turns red. You can’t shoot while ducking. Both pistols reload automatically after 16 shots.'
+      ? 'Duck when the ring turns red. Three marks mean a Tommy-gun burst. Traffic blocks shots. Both pistols reload automatically after 16 shots.'
       : 'Walk into doors or shoot them open. Gunfire carries through open doors to the next room. Vault low cover and flank guards while they reload.'
   if (!road) return
   const rows = drive
@@ -197,9 +197,11 @@ function show(mode) {
       ],
       dead: [
         drive
-          ? game.distance >= game.map.length
-            ? 'Still tailed'
-            : 'Time’s up'
+          ? !game.player.alive
+            ? 'Car wrecked'
+            : game.distance >= game.map.length
+              ? 'Still tailed'
+              : 'Time’s up'
           : game.deathByBat
             ? 'Knocked out'
             : 'Shot down',
@@ -257,6 +259,7 @@ function start(map = game.map) {
   }
   document.title = 'Gilt & Lead • ' + map.name
   $('timer').hidden = !drive
+  $('integrity').hidden = !drive
   $('ram-goal').hidden = !drive
   $('abilities').hidden = drive
   $('ammo').hidden = drive

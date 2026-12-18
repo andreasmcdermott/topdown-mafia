@@ -16,7 +16,9 @@ Clear 24 guards in 13 rooms. Start with Pearl & Onyx in the lobby. Go north to t
 
 [Watch the reload and bridge crash](previews/RiverRun.mp4) · [Original staged concept](previews/RiverRunConcept.jpg)
 
-Ride shotgun in the red Lark for a 264-metre crossing. The driver keeps pace. Six green Regents close in from either side. The ring around the gunman fills as he aims. Duck as it turns red, or shoot him first. The concrete booths at the toll plaza block shots from both sides.
+Ride shotgun in the red Lark for a 264-metre crossing. Your driver pulls right to pass a tan sedan and later swings left to pass another. The sedans and toll booths can briefly shield you, but they also block your shots.
+
+Six green Regents close in from either side. Vince fires a single revolver shot. Bruno fires three rounds from a Tommy gun, marked by three gold ticks above the aiming ring. Duck as the ring turns red to avoid the entire burst, or shoot him first. Both gunmen take 0.85 s to aim on Easy, 0.60 s on Medium and 0.35 s on Hard.
 
 - Aim with the mouse or right stick. Fire with left click or RT / R2. The pistols reload automatically after 16 shots. You have unlimited spare magazines. Duck during the 1.25-second reload.
 - Tap Space or A / Cross to duck for half a second. The double chevron shows recovery. You cannot fire until you come back up.
@@ -39,7 +41,9 @@ The strapped parcels are low enough to shoot and vault over. Tall wooden crates 
 
 Race the Lark around the bends of the 540-metre bridge. The clock starts when you accelerate. Dodge eight roadblocks and five green civilian cars. Crashes cost speed.
 
-Four gold-striped cars will come up from behind. Listen for the horn. When **RAM** appears, keep your speed up and steer hard into the car’s side. If you wait, the driver will try to shove you into the railing. Only rivals knocked through the rail count toward your goal.
+Four gold-striped cars will come up from behind. Listen for the horn. When **RAM** appears, keep your speed up and steer hard into the car’s side. A red bar fills under the warning before the gunner opens fire. You have 1.25 s on Easy, 1 s on Medium and 0.80 s on Hard. Ram early to cut off the Tommy gun before the driver tries to shove you into the railing. Only rivals knocked through the rail count toward your goal.
+
+Watch the car meter below the timer. The twentieth bullet hit wrecks the Lark. Damage carries between encounters and resets on retry.
 
 | Action | Keyboard | Standard controller |
 | --- | --- | --- |

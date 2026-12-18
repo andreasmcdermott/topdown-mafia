@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { bridge, rider, vehicle, barrier, tollBooth } from './bridge.js'
-import { duckCooldown, getaway, reloadSeconds, roadCenter } from './road.js'
+import { duckCooldown, getaway, passengerSeat, reloadSeconds, roadCenter } from './road.js'
 import { sound, motor } from './audio.js'
 import { ammoDisplay } from './ammo.js'
 
@@ -43,8 +43,8 @@ function debris(scene) {
       return
     }
     const blood = ['blood', 'playerHit'].includes(e.type)
-    const firing = ['Twins', 'Revolver'].includes(e.type)
-    if (e.type === 'Twins')
+    const firing = ['Twins', 'Revolver', 'Orchestra'].includes(e.type)
+    if (e.type === 'Twins' || e.type === 'Orchestra')
       bits.push({
         x: e.x,
         y: e.y,
@@ -168,20 +168,26 @@ export function roadView(game) {
     : new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 88)
   const road = bridge(scene, game.map, driving)
   const fx = debris(scene)
-  const lark = vehicle('Lark', !driving)
+  const lark = vehicle('Lark', true)
   scene.add(lark.group)
   const driver = rider(lark.group, driving ? 'Rook' : 'Bruno')
   const passenger = driving ? null : rider(lark.group, 'Rook')
-  const rivals = game.enemies.map(() => {
+  const rivals = game.enemies.map((e) => {
     const car = vehicle('Regent', true)
     scene.add(car.group)
-    return { ...car, gunner: rider(car.group, 'Vince') }
+    return { ...car, gunner: rider(car.group, e.gun === 'Orchestra' ? 'Bruno' : 'Vince') }
   })
-  const objects = (game.booths || game.obstacles).map((o) => {
+  const objects = game.obstacles.map((o) => {
     const car = o.car && vehicle('Regent', true, o.rival)
     const group = car ? car.group : driving ? barrier() : tollBooth()
     scene.add(group)
-    return { group, car }
+    if (car && !driving) {
+      const paint = new T.MeshStandardMaterial({ color: 0xb89464, roughness: 0.48 })
+      group.traverse((mesh) => {
+        if (mesh.material?.name === 'Billiard green') mesh.material = paint
+      })
+    }
+    return { group, car, gunner: o.rival && rider(group, 'Bruno') }
   })
   const updateAmmo = ammoDisplay($('ammo'))
   const vec = new T.Vector3(),
@@ -236,11 +242,20 @@ export function roadView(game) {
     return roadCenter(game.map, game.distance + x) - roadCenter(game.map, game.distance)
   }
   function targets() {
+    for (const s of game.shots) {
+      const tail = s.x - s.vx * 0.035
+      line(
+        pixel({ x: s.x, y: s.y + bend(s.x) }),
+        pixel({ x: tail, y: s.y - s.vy * 0.035 + bend(tail) }),
+        '#ffdf88',
+        3,
+      )
+    }
     for (const car of game.rivals) {
-      if (!car.active || car.hit || car.repelled || car.x < -4) continue
+      if (!car.gunner.aim) continue
       const [x, y] = pixel({ x: car.x, y: car.y + bend(car.x) }, 2.24)
       const near = Math.abs(car.x) < 3.8 && game.speed > 7
-      const color = near ? golden : '#ff7251'
+      const color = near && car.gunner.aim < 1 ? golden : '#ff7251'
       const s = clamp(innerHeight / 46, 10, 22)
       hud.fillStyle = color
       hud.beginPath()
@@ -250,14 +265,14 @@ export function roadView(game) {
       hud.lineTo(x, y - s * 0.58)
       hud.closePath()
       hud.fill()
-      if (near) {
-        hud.font = '600 ' + Math.round(s * 1.04) + 'px "Barlow Condensed"'
-        hud.textAlign = 'center'
-        hud.fillStyle = '#0a0c17e0'
-        hud.fillRect(x - 1.6 * s, y - 3.3 * s, 3.2 * s, 1.49 * s)
-        hud.fillStyle = color
-        hud.fillText('RAM', x, y - 2.21 * s)
-      }
+      hud.font = '600 ' + Math.round(s * 1.04) + 'px "Barlow Condensed"'
+      hud.textAlign = 'center'
+      hud.fillStyle = '#0a0c17e0'
+      hud.fillRect(x - 1.6 * s, y - 3.3 * s, 3.2 * s, 1.49 * s)
+      hud.fillStyle = color
+      hud.fillText(near ? 'RAM' : '!', x, y - 2.21 * s)
+      hud.fillStyle = '#ff543b'
+      hud.fillRect(x - 1.6 * s, y - 1.96 * s, 3.2 * s * car.gunner.aim, 0.16 * s)
     }
   }
   function marks(pointer) {
@@ -276,6 +291,9 @@ export function roadView(game) {
     take.querySelector('span').textContent = driving ? 'Accelerate' : 'Duck'
     if (driving) {
       targets()
+      const integrity = $('integrity')
+      integrity.querySelector('progress').value = game.integrity / game.map.integrity
+      integrity.classList.toggle('urgent', game.integrity <= game.map.integrity * 0.35)
       const goal = $('ram-goal')
       goal.textContent = 'Rivals out  ' + game.rivalScore
       goal.classList.toggle('met', game.takedowns >= game.required)
@@ -304,6 +322,11 @@ export function roadView(game) {
         }
         hud.beginPath()
         hud.arc(x, y, radius, 0, Math.PI * 2)
+        if (e.gun === 'Orchestra') {
+          hud.fillStyle = color
+          for (const i of [-1, 0, 1])
+            hud.fillRect(x + (i * 0.24 - 0.065) * radius, y - radius * 1.45, radius * 0.13, radius * 0.26)
+        }
         hud.strokeStyle = '#fff1bf88'
         hud.lineWidth = 1.5
         hud.stroke()
@@ -347,16 +370,17 @@ export function roadView(game) {
       sound(e.type, slow, (driving ? e.y : e.x) / 9)
       fx.burst(driving ? { ...e, y: e.y + bend(e.x), speed: game.speed } : e)
       if (e.type === 'crash') shake = 0.23
+      if (driving && e.type === 'metal') shake = 0.12
       if (e.type === 'glass' || e.type === 'smash' || e.type === 'playerHit') shake = driving ? 0.28 : 0.095
     }
     game.events.length = 0
     if (game.status !== 'playing') ending += dt
+    fx.smoke(p.car, dt)
     if (driving) {
       for (const o of game.obstacles)
         if (o.car && o.active && o.wrecked && !o.sunk)
           fx.smoke({ ...o, y: o.y + bend(o.x), heading: o.yaw }, dt)
     } else {
-      fx.smoke(p.car, dt)
       for (const e of game.enemies) if (e.active) fx.smoke(e.car, dt)
     }
     fx.tick(dt, game.speed)
@@ -366,16 +390,18 @@ export function roadView(game) {
     if (driving) {
       cam.position.set(-11, 15 + jiggle, p.y * 0.49 + jiggle)
       cam.lookAt(9, 0, p.y * 0.31 + bend(14) * 0.52)
-      lark.group.position.z = p.y
-      lark.group.rotation.y = -p.yaw
-      lark.group.rotation.x = -game.lateral * 0.007
     } else {
-      cam.position.set(0, 27 + jiggle, 15)
-      cam.lookAt(0, 0.85, jiggle)
+      const follow = p.car.y * 0.24
+      cam.position.set(0, 27 + jiggle, 15 + follow)
+      cam.lookAt(0, 0.85, jiggle + follow)
       duck = T.MathUtils.damp(duck, p.duck || !p.alive ? 1 : 0, 31, dt)
-      lark.damage(p.car)
       const reloading = Math.sin((Math.PI * p.reload) / reloadSeconds)
-      passenger(p, 0.42 - duck * 0.44, dt, duck * 0.53 + reloading * 0.27)
+      passenger(
+        { ...p, ...passengerSeat, yaw: p.yaw - p.car.heading },
+        0.42 - duck * 0.44,
+        dt,
+        duck * 0.53 + reloading * 0.27,
+      )
       game.enemies.forEach((e, i) => {
         const car = rivals[i]
         car.group.visible = e.active
@@ -403,11 +429,13 @@ export function roadView(game) {
       })
     }
     cam.updateMatrixWorld()
+    lark.group.position.z = p.car.y
+    lark.group.rotation.set(driving ? -game.lateral * 0.007 : p.car.roll, -p.car.heading, 0, 'YZX')
+    lark.damage(p.car)
     lark.roll(dt * game.speed)
     driver({ x: -0.32, y: -0.34, yaw: 0, speed: 0, gun: null, flash: 0 }, 0.28, dt)
-    const hazards = game.booths || game.obstacles
-    hazards.forEach((o, i) => {
-      const { group, car } = objects[i]
+    game.obstacles.forEach((o, i) => {
+      const { group, car, gunner } = objects[i]
       group.visible = o.active !== false && o.x > -13 && o.x < 76
       if (!group.visible) return
       const y = o.y + bend(o.x)
@@ -417,6 +445,22 @@ export function roadView(game) {
         group.rotation.set(o.roll, -o.yaw - angle, o.pitch, 'YZX')
         car.damage(o)
         car.roll(dt * o.speed)
+        if (gunner) {
+          const firing = o.gunner.aim > 0
+          gunner(
+            {
+              ...o.gunner,
+              x: -0.15,
+              y: -o.side * (firing ? 0.69 : 0.31),
+              gun: firing ? 'Orchestra' : null,
+              yaw: o.gunner.yaw - o.yaw - angle,
+            },
+            firing ? 0.57 : 0.22,
+            dt,
+            0,
+            o.side * (firing ? -0.63 : 0.92),
+          )
+        }
       } else {
         // Knock barriers flat, leaving the boards behind on the asphalt.
         const fall = o.hit ? Math.min(1, (game.time - o.hitTime) * 3) : 0
