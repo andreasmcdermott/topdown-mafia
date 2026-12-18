@@ -400,6 +400,7 @@ function draw(now) {
   }
 }
 async function boot() {
+  $('loading-status').textContent = 'Preparing the Marlowe'
   renderer = new T.WebGLRenderer({ canvas: $('game'), antialias: true, powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
@@ -415,5 +416,7 @@ async function boot() {
 }
 boot().catch((err) => {
   console.error(err)
-  $('loading').textContent = 'Could not load the game. Check WebGL 2 support and refresh. ' + err.message
+  const status = $('loading-status')
+  status.setAttribute('role', 'alert')
+  status.textContent = 'Could not load the game. Check WebGL 2 support and refresh. ' + err.message
 })

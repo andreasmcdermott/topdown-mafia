@@ -9,16 +9,90 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23e2bc71' d='M16 0 30 16 16 32 2 16Z'/%3E%3Cpath fill='%23131219' d='M16 7 23 16 16 25 9 16Z'/%3E%3C/svg%3E"
     />
+    <!-- Keep the first paint independent of game scripts, stylesheets and fonts. -->
+    <style>
+      html { background: #0d1019; }
+      #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        color: #efbf74;
+        background: radial-gradient(ellipse at 50% 44%, #232433, #10131f 52%, #070910);
+        text-align: center;
+        font: 600 clamp(10px, 1.6vmin, 14px)/1.5 Arial, sans-serif;
+        letter-spacing: 0.26em;
+        text-transform: uppercase;
+      }
+      #loading[hidden] { display: none; }
+      #loading svg {
+        width: min(76vw, 72vh, 570px);
+        height: auto;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.4;
+        stroke-linejoin: miter;
+        stroke-linecap: butt;
+      }
+      #loading strong {
+        font: bold min(10vw, 9.5vh, 76px)/1.15 Georgia, 'Times New Roman', serif;
+        letter-spacing: 0.035em;
+        color: #ffedcb;
+        margin: 0.25em 0 0.48em;
+        text-shadow: 0 5px 20px #0008;
+      }
+      #loading em { color: #efbf74; font-size: 0.74em; }
+      #loading-status { max-width: 85vw; }
+      #loading-status::before {
+        content: '';
+        display: block;
+        width: min(48vw, 298px);
+        height: 2px;
+        margin: 0 auto 1.65em;
+        background: linear-gradient(90deg, transparent 30%, #ffda97, transparent 70%) #efbf7433;
+        background-size: 220% 100%;
+        animation: marquee 1.7s ease-in-out infinite alternate;
+      }
+      @keyframes marquee {
+        from { background-position: 100% 0; }
+        to { background-position: 0 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #loading-status::before { animation: none; background-position: center; }
+      }
+      #loading [role="alert"] {
+        font: 16px/1.5 system-ui, sans-serif;
+        letter-spacing: normal;
+        text-transform: none;
+        max-width: min(85vw, 440px);
+      }
+      #loading [role="alert"]::before { display: none; }
+    </style>
   </head>
   <body>
+    <div id="loading">
+      <svg viewBox="0 0 560 126" aria-hidden="true">
+        <g id="hotel-wing">
+          <path d="M280 3v26h-9v10h-9v15h-10v64h28M271 39v71m9-70v70m-18-46v46"/>
+          <path d="M252 66h-18v10h-13v42h31m-18-34v26m9-26v26m-19-26v26"/>
+          <path d="M221 90h-23v8h-13v20h36m-13-20v12m-9-5v5"/>
+          <path d="M185 109h-22v5H24m161 4h-41v4H56M144 106H85"/>
+          <path fill="currentColor" d="m8 114 5-5 5 5-5 5z"/>
+          <path stroke-width="3" stroke-dasharray="4 5" stroke="#ffe6ad" d="M266.5 63v40m9-15v19M239 87v14m-10 5v4"/>
+          <path opacity=".45" d="m246 56-30-38m25 38-53-34m40 42-65-22m48 38-84-13"/>
+        </g>
+        <use href="#hotel-wing" transform="translate(560 0) scale(-1 1)"/>
+      </svg>
+      <strong>Gilt <em>&amp;</em> Lead</strong>
+      <div id="loading-status" role="status">Loading the Marlowe</div>
+      <noscript>Enable JavaScript to play.</noscript>
+    </div>
     <canvas id="game" aria-label="Gilt and Lead 3D game"></canvas>
     <div id="vignette"></div>
     <div id="timewash"></div>
     <canvas id="marks"></canvas>
-    <div id="loading">
-      <div class="diamond"></div>
-      <p>Loading Port Mercy</p>
-    </div>
     <section id="home" hidden>
       <div class="menu">
         <div class="city"><i></i>Port Mercy &nbsp;•&nbsp; 1929<i></i></div>

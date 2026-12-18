@@ -19,6 +19,20 @@ export default defineConfig({
   plugins: [
     viteSingleFile(),
     {
+      name: 'splash-first',
+      apply: 'build',
+      transformIndexHtml(html) {
+        // Vite moves the entry and stylesheet into <head>. Put them after the
+        // splash before singlefile expands them into the entire offline game.
+        const bundles = []
+        const shell = html.replace(/<script type="module"[^>]* src="[^"]+"><\/script>|<link rel="stylesheet"[^>]*>/g, (tag) => {
+          bundles.push(tag)
+          return ''
+        })
+        return shell.replace('</body>', () => bundles.join('\n') + '\n</body>')
+      },
+    },
+    {
       name: 'licenses',
       transformIndexHtml(html) {
         return html.replace(

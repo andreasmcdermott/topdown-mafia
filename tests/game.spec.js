@@ -1,4 +1,30 @@
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
+
+test('the production splash paints before the game bundle arrives', async ({ page }) => {
+  const html = await readFile(new URL('../dist/index.html', import.meta.url))
+  let resume
+  const server = createServer((req, res) => {
+    if (req.url !== '/') return res.writeHead(404).end()
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length })
+    res.write(html.subarray(0, 4096))
+    resume = () => res.end(html.subarray(4096))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    await page.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'commit' })
+    await expect(page.locator('#loading strong')).toHaveText('Gilt & Lead')
+    await expect(page.locator('#loading-status')).toBeVisible()
+    await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0)
+    resume()
+    await expect(page.getByRole('button', { name: 'Start game' })).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('#loading')).toBeHidden()
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
 test('menu, controls, play, slow, aim, restart and pause', async ({ page }, info) => {
   const errors = []
   page.on('pageerror', (e) => {

@@ -28,7 +28,6 @@ body {
 }
 canvas,
 section,
-#loading,
 #vignette,
 #timewash {
   position: fixed;
@@ -94,33 +93,11 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#loading,
 #overlay {
   display: grid;
   place-content: center;
   text-align: center;
   background: #0b0d15;
-}
-#loading {
-  color: var(--gold);
-  text-transform: uppercase;
-  letter-spacing: 0.24em;
-  font-size: 0.85rem;
-  padding: 15vw;
-}
-.diamond {
-  margin: 0 auto 10px;
-  width: 21px;
-  height: 21px;
-  border: 1px solid var(--gold);
-  transform: rotate(45deg);
-  animation: pulse 1.5s infinite alternate;
-}
-@keyframes pulse {
-  to {
-    transform: rotate(225deg);
-    background: #da9e4622;
-  }
 }
 #home {
   background: linear-gradient(
