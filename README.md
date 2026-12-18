@@ -37,6 +37,8 @@ The 54 × 30 metre floor has 19 automatic doors. Start in the quiet lobby and he
 | Restart | Backspace | Y / Triangle |
 | Menu | W and S or arrows, Enter, Esc | D-pad or left stick, A / Cross, B / Circle |
 
+Mouse play captures the cursor inside the game, including in windowed mode. Press **Esc** to pause and release it. If your browser requires another click after resuming, click inside the game to recapture. Aiming still works if the browser blocks capture.
+
 Open **How to play** from either menu or press **H** during play. The guide pauses the game. Press **H** or **Esc** to return.
 
 The sliders icon on the title screen and **Settings** on the pause menu control difficulty, music, effects and guard callouts. Use the mouse or select a row and adjust it with the left and right arrow keys or D-pad. The speaker icon mutes all sound. Settings are remembered when browser storage is available.

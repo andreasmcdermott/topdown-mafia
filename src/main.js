@@ -162,6 +162,11 @@ function show(mode) {
   $('marks').hidden = !playing
   document.body.classList.toggle('live', live)
   document.body.classList.toggle('slow', live && game.slow)
+  if (live && !pointer.pad) captureMouse()
+  if (!live && mouseLocked()) {
+    hadCapture = false
+    document.exitPointerLock()
+  }
   const drive = game.map === getaway
   const chase = game.map === river
   if (!live) motor(null)
@@ -325,18 +330,56 @@ document.addEventListener('click', (e) => {
     action(button.dataset.action)
   }
 })
-window.addEventListener('pointermove', (e) => {
-  pointer.x = e.clientX
-  pointer.y = e.clientY
+const mouseLocked = () => document.pointerLockElement === $('game')
+let capturing = false
+let hadCapture = false
+async function captureMouse() {
+  if (capturing || mouseLocked() || !document.hasFocus()) return
+  // Some browsers require a fresh click after Escape or deny capture entirely.
+  // Absolute aiming stays active until the browser confirms the lock.
+  capturing = true
+  try {
+    await $('game').requestPointerLock?.()
+  } catch {
+    // Retry on the next click in the game.
+  } finally {
+    capturing = false
+  }
+}
+document.addEventListener('pointerlockchange', () => {
+  const previouslyLocked = hadCapture
+  hadCapture = mouseLocked()
+  if (hadCapture) {
+    if (phase !== 'play') document.exitPointerLock()
+  } else if (previouslyLocked && phase === 'play') {
+    // Browsers can consume Escape themselves, without sending a keydown.
+    show('pause')
+  }
+})
+function moveCursor(x, y) {
+  pointer.x = Math.max(0, Math.min(innerWidth - 1, x))
+  pointer.y = Math.max(0, Math.min(innerHeight - 1, y))
+}
+window.addEventListener('mousemove', (e) => {
+  if (mouseLocked()) {
+    if (!e.movementX && !e.movementY) return
+    moveCursor(pointer.x + e.movementX, pointer.y + e.movementY)
+    pointer.moved = performance.now()
+  } else moveCursor(e.clientX, e.clientY)
   pointer.pad = false
   if (phase !== 'play') for (const b of options()) b.classList.remove('focus')
 })
 // Mouse events report a second button press even while the first is held.
 window.addEventListener('mousedown', (e) => {
   if (phase === 'play' && (e.button === 0 || e.button === 2) && e.target === $('game')) {
-    pointer.x = e.clientX
-    pointer.y = e.clientY
     pointer.pad = false
+    if (!mouseLocked()) {
+      moveCursor(e.clientX, e.clientY)
+      captureMouse()
+    } else if (e.button === 0 && document.elementFromPoint(pointer.x, pointer.y)?.closest('.pause')) {
+      action('pause')
+      return
+    }
     if (e.button === 2) toss = true
     else {
       pointer.down = true
@@ -466,6 +509,7 @@ function readInput() {
   }
 }
 function resize() {
+  moveCursor(pointer.x, pointer.y)
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio, Math.sqrt(3100000 / (innerWidth * innerHeight))))
   renderer.setSize(innerWidth, innerHeight, false)
   view?.resize()

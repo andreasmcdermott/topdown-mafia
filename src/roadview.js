@@ -291,6 +291,13 @@ export function roadView(game) {
     take.querySelector('span').textContent = driving ? 'Accelerate' : 'Duck'
     if (driving) {
       targets()
+      // The driving view has no gunsight. Show the cursor briefly for the pause button.
+      if (!pointer.pad && performance.now() - pointer.moved < 1500) {
+        hud.beginPath()
+        hud.arc(pointer.x, pointer.y, 4, 0, Math.PI * 2)
+        hud.fillStyle = '#fff6d9'
+        hud.fill()
+      }
       const integrity = $('integrity')
       integrity.querySelector('progress').value = game.integrity / game.map.integrity
       integrity.classList.toggle('urgent', game.integrity <= game.map.integrity * 0.35)

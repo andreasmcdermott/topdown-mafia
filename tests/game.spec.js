@@ -435,3 +435,71 @@ test('pistol rows alternate across help, a throw, pickup, empty magazines and re
   await page.keyboard.press('Backspace')
   await magazines(8, 8)
 })
+
+test('mouse capture confines aim, keeps Pause clickable and releases for menus and focus loss', async ({ page }) => {
+  // Headless Chrome can deny native capture. Reproduce locked events with frozen
+  // client coordinates and a browser-initiated unlock that consumes Escape.
+  await page.addInitScript(() => {
+    let locked = null
+    Object.defineProperty(document, 'pointerLockElement', { get: () => locked })
+    HTMLCanvasElement.prototype.requestPointerLock = async function () {
+      locked = this
+      document.dispatchEvent(new Event('pointerlockchange'))
+    }
+    document.exitPointerLock = () => {
+      locked = null
+      document.dispatchEvent(new Event('pointerlockchange'))
+    }
+  })
+  await page.goto('/')
+  const captured = () => page.evaluate(() => document.pointerLockElement?.id ?? null)
+  await page.getByRole('button', { name: 'Start game' }).click()
+  expect(await captured()).toBe('game')
+  await page.evaluate(() => {
+    const canvas = document.getElementById('game')
+    const move = (movementX, movementY) =>
+      canvas.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX, movementY }))
+    move(-5000, -5000)
+    move(5000, 5000)
+    const rect = document.querySelector('.pause').getBoundingClientRect()
+    move(rect.x + rect.width / 2 - innerWidth + 1, rect.y + rect.height / 2 - innerHeight + 1)
+    canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 500, clientY: 500 }))
+  })
+  await expect(page.getByText('Paused')).toBeVisible()
+  await expect(page.locator('#shot-count')).toHaveText('0 / 0')
+  expect(await captured()).toBeNull()
+  await page.getByRole('button', { name: 'Resume' }).click()
+  expect(await captured()).toBe('game')
+  await page.keyboard.press('h')
+  expect(await captured()).toBeNull()
+  await page.keyboard.press('h')
+  expect(await captured()).toBe('game')
+  await page.evaluate(() => document.exitPointerLock())
+  await expect(page.getByText('Paused')).toBeVisible()
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(page.getByText('Paused')).toBeVisible()
+  expect(await captured()).toBeNull()
+})
+
+test('denied capture keeps mouse input active and a later click can capture', async ({ page }) => {
+  await page.addInitScript(() => {
+    let locked = null
+    let first = true
+    Object.defineProperty(document, 'pointerLockElement', { get: () => locked })
+    HTMLCanvasElement.prototype.requestPointerLock = async function () {
+      if (first) {
+        first = false
+        throw new DOMException('Capture denied', 'NotAllowedError')
+      }
+      locked = this
+      document.dispatchEvent(new Event('pointerlockchange'))
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start game' }).click()
+  await page.evaluate(() => document.dispatchEvent(new Event('pointerlockchange')))
+  await page.mouse.click(590, 840)
+  await expect(page.locator('#ammo span')).toHaveText('15')
+  expect(await page.evaluate(() => document.pointerLockElement?.id)).toBe('game')
+})
