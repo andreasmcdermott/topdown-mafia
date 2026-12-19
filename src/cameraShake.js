@@ -1,4 +1,4 @@
-const gain = { Off: 0, Low: 0.4, Normal: 1, Intense: 3.25 }
+const gain = { Off: 0, Low: 0.4, Normal: 1.25, Intense: 3.25 }
 export const shakeLevels = Object.keys(gain)
 
 // Travel in metres, settle time in seconds, and variation either side of the barrel.
