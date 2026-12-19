@@ -741,28 +741,255 @@ def joint(A, B, C, radius, upper, lower, first, second, fabric, cuff=None):
     pieces.append((None, obj))
 
 
+def slug_costume(H, hip):
+    skin = mat("Sunburn", "ce784e")
+    stubble = mat("Stubble", "633833")
+    tweed = mat("Brick tweed", "af4327")
+    braces = mat("Red webbing", "9f2022")
+    cotton = mat("Ribbed cotton", "e8dcc1")
+    denim = mat("Dock trousers", "293245")
+    part("Head")
+    # Close crop, broken nose, square jaw and a plaster across one brow.
+    loft([(-0.219, 0.108, 0.097, -0.063), (-0.163, 0.171, 0.141, -0.04),
+          (-0.053, 0.181, 0.161, -0.012), (0.068, 0.179, 0.173),
+          (0.163, 0.13, 0.116), (0.187, 0.062, 0.061)], skin, 14, 0.68)
+    loft([(-0.224, 0.111, 0.1, -0.063), (-0.166, 0.175, 0.146, -0.04),
+          (-0.106, 0.18, 0.154, -0.03)], stubble, 14, 0.68)
+    oval((0, 0.052, 0.04), (0.187, 0.161, 0.144), hair, 14)
+    for a in [-1, 1]:
+        oval((a * 0.181, -0.008, -0.06), (0.034, 0.033, 0.057), skin)
+        box((a * 0.17, -0.044, 0.006), (0.026, 0.078, 0.131), hair, 0.009)
+        box((a * 0.079, -0.172, -0.025), (0.084, 0.022, 0.033), cream, 0.008, R("Y", -a * 11))
+        oval((a * 0.063, -0.184, -0.026), (0.012, 0.006, 0.017), ink, 8, 4)
+        box((a * 0.078, -0.176, -0.004), (0.122, 0.037, 0.035), hair, 0.007, R("Y", -a * 17))
+    box((-0.103, -0.196, 0.009), (0.023, 0.009, 0.055), tan, 0.003, R("Y", 21))
+    loft([(-0.101, 0.043, 0.032, -0.185), (-0.078, 0.05, 0.041, -0.192),
+          (0.005, 0.018, 0.017, -0.169, 0.009)], skin, 7)
+    box((0, -0.188, -0.137), (0.146, 0.012, 0.027), shadow, 0.005, R("Y", 6))
+    box((0.015, -0.195, -0.134), (0.089, 0.008, 0.013), cream, 0.002, R("Y", 6))
+    box((-0.039, -0.196, -0.128), (0.018, 0.008, 0.015), gold)
+    # A short visor and eight seams leading up to the button on the flat cap.
+    tilt = R("Y", -6) @ R("X", 5)
+    crown = V((0, 0, 0.098))
+    loft([(-0.021, 0.199, 0.197), (0.018, 0.207, 0.206)], grain, 16, 0.9, crown, tilt)
+    oval(crown + tilt @ V((0, -0.166, 0.0)), (0.182, 0.145, 0.014), grain, 16, 5, tilt)
+    rows = [(0, 0.208, 0.204, 0), (0.025, 0.242, 0.258, -0.041),
+            (0.068, 0.23, 0.232, -0.017), (0.132, 0.157, 0.149, 0.028),
+            (0.151, 0.041, 0.039, 0.037)]
+    loft(rows, tweed, 16, 1, crown, tilt)
+    for i in range(8):
+        t = i * pi / 4
+        line([crown + tilt @ V((x * sin(t), y - d * cos(t), z)) for z, x, d, y in rows], 0.004, grain, 5)
+    oval(crown + tilt @ V((0, 0.037, 0.156)), (0.03, 0.03, 0.012), grain, 10, 4, tilt)
+    for v in bm.verts:
+        v.co.z += H
+    done()
+
+    part("Spine")
+    tube((0, 0, H - 0.374), (0, 0, H - 0.11), 0.134, skin)
+    loft([(1.0, 0.235, 0.156), (1.104, 0.241, 0.163), (1.328, 0.304, 0.199),
+          (1.422, 0.306, 0.177), (1.49, 0.22, 0.134), (1.51, 0.154, 0.105)], cotton, 16, 0.79)
+    # Scooped neckline with a raised binding.
+    edge = [(-0.145, -0.112, 1.505), (-0.127, -0.178, 1.42), (-0.096, -0.203, 1.357),
+            (0, -0.21, 1.324), (0.096, -0.203, 1.357), (0.127, -0.178, 1.42), (0.145, -0.112, 1.505)]
+    poly(edge + [(0, -0.168, 1.49)], [(i, i + 1, 7) for i in range(6)], skin)
+    line(edge, 0.011, linen)
+    for a in [-1, 1]:
+        path = [(0.145, -0.155, 1.036), (0.158, -0.169, 1.15), (0.188, -0.192, 1.33),
+                (0.193, -0.17, 1.427), (0.195, -0.107, 1.49), (0.198, 0, 1.511),
+                (0.192, 0.106, 1.493), (0.171, 0.176, 1.415), (0.086, 0.208, 1.328),
+                (0, 0.204, 1.242),
+                (-0.143, 0.16, 1.036)]
+        strap = [(a * x + w, y, z) for x, y, z in path for w in (-0.034, 0.034)]
+        poly(strap, [(i, i + 1, i + 3, i + 2) for i in range(0, len(strap) - 2, 2)], braces)
+        for z, y in [(1.193, -0.183), (1.227, -0.187)]:
+            box((a * 0.166, y, z), (0.08, 0.014, 0.012), gold, 0.003)
+        box((a * 0.148, -0.162, 1.063), (0.068, 0.018, 0.081), boot, 0.007)
+        oval((a * 0.148, -0.175, 1.056), (0.014, 0.006, 0.014), gold, 8, 4)
+    box((0, 0.209, 1.242), (0.103, 0.018, 0.103), boot, 0.009, R("Y", 45))
+    loft([(0.97, 0.25, 0.166), (1.042, 0.25, 0.168)], boot, 16, 0.79)
+    box((0, -0.177, 1.006), (0.114, 0.026, 0.076), gold, 0.009)
+    box((0, -0.193, 1.006), (0.08, 0.01, 0.047), boot)
+    done()
+    part("Hips")
+    loft([(hip - 0.146, 0.231, 0.132), (hip - 0.02, 0.26, 0.172),
+          (hip + 0.106, 0.242, 0.161)], denim, 14, 0.8)
+    done()
+    return skin, denim
+
+
+def arm_bones(bones, tag, shoulder, elbow, fist):
+    wrist = fist - (fist - elbow).normalized() * 0.085
+    bones["Arm" + tag] = (shoulder, elbow, "Spine")
+    bones["Forearm" + tag] = (elbow, wrist, "Arm" + tag)
+    bones["Hand" + tag] = (wrist, fist + (fist - wrist) * 0.78, "Forearm" + tag)
+    return wrist
+
+
+def slug_arm(bones, tag, a, shoulder, skin):
+    elbow = V((a * 0.434, -0.097, 1.108))
+    fist = V((a * 0.308, -0.458, 1.121))
+    wrist = arm_bones(bones, tag, shoulder, elbow, fist)
+    joint(shoulder, elbow, wrist, 0.13, "Arm" + tag, "Forearm" + tag,
+          [(-0.32, 0.4, 0.44), (-0.19, 0.82, 0.87), (0.08, 1, 1), (0.32, 0.87, 0.84),
+           (0.51, 0.93, 0.89), (0.79, 0.71, 0.75), (1, 0.66, 0.66)],
+          [(0.26, 0.84, 0.83), (0.49, 0.76, 0.76), (0.94, 0.49, 0.5)], skin)
+    if a < 0:
+        part("Arm" + tag)
+        for t, width in [(0.36, 0.072), (0.46, 0.026)]:
+            limb(shoulder, elbow, 0.13, black, [(t, 0.94, 0.9), (t + width, 0.96, 0.926)])
+        done()
+    part("Forearm" + tag)
+    for i in range(4):
+        t, r = 0.624 + i * 0.103, 0.71 - i * 0.041
+        limb(elbow, wrist, 0.13, cream if i % 2 else tan,
+             [(t, r, r), (t + 0.114, r - 0.035, r - 0.035)])
+    done()
+    part("Hand" + tag)
+    tube(wrist, fist, 0.063, skin, 9)
+    oval(fist, (0.078, 0.067, 0.08), skin, 9, 5)
+    for j in range(4):
+        box(fist + V((-a * 0.021, -0.042, 0.053 - j * 0.034)), (0.098, 0.064, 0.038), skin, 0.01)
+    oval(fist + V((-a * 0.066, -0.006, 0.028)), (0.031, 0.051, 0.04), skin, 8, 5)
+    done()
+
+
+def vince_costume(H, hip):
+    skin = mat("Honey", "d58a60")
+    vest = mat("Cobalt broadcloth", "304d96")
+    midnight = mat("Midnight serge", "1d2748")
+    straw = mat("Panama straw", "ffe7ac")
+    glass = mat("Smoked lenses", "162039", 0.35, 0.18)
+    part("Head")
+    # Narrow chin, slicked-back hair and silver temples.
+    loft([(-0.222, 0.055, 0.069, -0.088), (-0.179, 0.112, 0.107, -0.058),
+          (-0.075, 0.151, 0.139, -0.019), (0.039, 0.152, 0.154),
+          (0.129, 0.126, 0.134), (0.172, 0.074, 0.075)], skin, 14, 0.75)
+    oval((0, 0.063, 0.044), (0.163, 0.131, 0.151), hair, 16)
+    loft([(0.008, 0.155, 0.135, 0.043), (0.054, 0.16, 0.157), (0.112, 0.165, 0.166, 0.019),
+          (0.177, 0.116, 0.123, 0.021), (0.196, 0.051, 0.068)], hair)
+    for a in [-1, 1]:
+        oval((a * 0.157, 0, -0.058), (0.027, 0.031, 0.049), skin, 9, 5)
+        box((a * 0.147, -0.036, 0.01), (0.03, 0.087, 0.132), hair, 0.01, R("X", -11))
+        box((a * 0.162, -0.059, -0.003), (0.008, 0.026, 0.093), silver, 0.003, R("X", -11))
+        # Gold wire frames and a sharp reflection on each lens.
+        x = a * 0.071
+        tube((x, -0.161, -0.031), (x, -0.18, -0.031), 0.052, glass, 16)
+        tor((x, -0.18, -0.031), 0.054, 0.006, gold, Y, 16, 5)
+        bar((x - 0.031, -0.182, -0.028), (x + 0.002, -0.182, 0.003), 0.009, 0.004, slate)
+        line([(a * 0.119, -0.176, -0.029), (a * 0.155, -0.127, -0.023),
+              (a * 0.171, 0.006, -0.019)], 0.006, gold)
+        box((a * 0.071, -0.153, 0.028), (0.103, 0.023, 0.019), hair, 0.003, R("Y", -a * 12))
+    tube((-0.022, -0.179, -0.019), (0.022, -0.179, -0.019), 0.007, gold)
+    loft([(-0.108, 0.024, 0.022, -0.18), (-0.09, 0.032, 0.04, -0.182),
+          (-0.026, 0.012, 0.013, -0.16)], skin, 6)
+    box((0.006, -0.166, -0.143), (0.114, 0.009, 0.014), shadow, 0.003, R("Y", -5))
+
+    # Low, flat straw crown with a bound brim and a folded ribbon.
+    c = V((0, 0, 0.101))
+    tilt = R("Y", -4) @ R("X", 3)
+    loft([(-0.014, 0.265, 0.277), (-0.005, 0.278, 0.29), (0.005, 0.278, 0.29),
+          (0.013, 0.264, 0.276)], straw, 28, 1, c, tilt)
+    loft([(0.01, 0.184, 0.205), (0.132, 0.182, 0.201), (0.145, 0.17, 0.189)],
+         straw, 24, 1, c, tilt)
+    loft([(0.012, 0.188, 0.209), (0.077, 0.187, 0.208)], midnight, 24, 1, c, tilt)
+    loft([(0.036, 0.189, 0.21), (0.051, 0.189, 0.21)], wool, 24, 1, c, tilt)
+    for y in [-0.035, 0.035]:
+        box(c + tilt @ V((-0.19, y, 0.046)), (0.022, 0.077, 0.058), midnight, 0.005, tilt)
+    box(c + tilt @ V((-0.201, 0, 0.046)), (0.013, 0.031, 0.049), gold, 0.004, tilt)
+    for r in (0.12, 0.155):
+        tor(c + tilt @ V((0, 0, 0.145)), r, 0.003, tan, tilt @ Z, 24, 4)
+    for v in bm.verts:
+        v.co.z += H
+    done()
+
+    part("Spine")
+    tube((0, 0, H - 0.33), (0, 0, H - 0.117), 0.088, skin)
+    loft([(1.474, 0.103, 0.117), (1.526, 0.101, 0.104)], linen, 14, 0.85)
+    loft([(0.976, 0.196, 0.137), (1.09, 0.183, 0.131), (1.34, 0.238, 0.158),
+          (1.44, 0.245, 0.139), (1.499, 0.137, 0.106)], vest, 16, 0.8)
+    panel([(-0.117, -0.149, 1.47), (0.117, -0.149, 1.47),
+           (0, -0.171, 1.208)], linen)
+    for a in [-1, 1]:
+        panel([(a * x, y, z) for x, y, z in [(0.133, -0.146, 1.484), (0.158, -0.123, 1.396),
+               (0, -0.17, 1.173), (0, -0.174, 1.216)]], midnight)
+        panel([(a * 0.099, -0.16, 1.497), (a * 0.118, -0.162, 1.462),
+               (a * 0.064, -0.174, 1.383), (0, -0.174, 1.441)], cream)
+        tube((0, -0.197, 1.432), (a * 0.086, -0.19, 1.432), 0.016, wool, 6, 0.045)
+        panel([(0, -0.144, 1.045), (a * 0.159, -0.111, 1.039),
+               (a * 0.102, -0.134, 0.907), (0, -0.148, 0.982)], vest)
+    box((0, -0.201, 1.432), (0.042, 0.046, 0.051), wine, 0.008)
+    for i in range(4):
+        oval((0, -0.153 + i * 0.004, 1.168 - i * 0.056), (0.013, 0.01, 0.013), gold, 8, 4)
+    # Folded pocket square and the waistcoat's back cinch.
+    panel([(0.112, -0.152, 1.327), (0.137, -0.15, 1.366), (0.154, -0.144, 1.342),
+           (0.181, -0.129, 1.364), (0.191, -0.12, 1.327)], red)
+    bar((0.098, -0.157, 1.325), (0.2, -0.119, 1.325), 0.014, 0.02, midnight)
+    box((0, 0.133, 1.083), (0.236, 0.018, 0.035), midnight, 0.004)
+    box((0, 0.146, 1.083), (0.057, 0.012, 0.045), gold, 0.004)
+    done()
+    part("Hips")
+    loft([(hip - 0.148, 0.17, 0.12), (hip - 0.032, 0.204, 0.136),
+          (hip + 0.096, 0.188, 0.126)], midnight, 14, 0.8)
+    done()
+    return skin, midnight
+
+
+def vince_arm(bones, tag, a, shoulder, skin):
+    elbow = V((a * 0.348, -0.087, 1.097))
+    fist = V((a * 0.165, -0.441, 1.172))
+    wrist = arm_bones(bones, tag, shoulder, elbow, fist)
+    joint(shoulder, elbow, wrist, 0.099, "Arm" + tag, "Forearm" + tag,
+          [(-0.29, 0.37, 0.4), (-0.18, 0.81, 0.83), (0.04, 1, 1), (0.33, 0.94, 0.94),
+           (0.65, 0.81, 0.81), (0.88, 0.9, 0.9), (1, 0.76, 0.76)],
+          [(0.23, 0.8, 0.79), (0.45, 0.77, 0.76), (0.98, 0.52, 0.53)], linen, skin)
+    part("Arm" + tag)
+    limb(shoulder, elbow, 0.099, wine, [(0.52, 0.92, 0.92), (0.666, 0.9, 0.9)])
+    limb(shoulder, elbow, 0.099, red, [(0.57, 0.926, 0.926), (0.611, 0.92, 0.92)])
+    done()
+    part("Forearm" + tag)
+    limb(elbow, wrist, 0.099, cream, [(-0.035, 0.89, 0.89), (0.115, 0.94, 0.94), (0.26, 0.9, 0.9)])
+    limb(elbow, wrist, 0.099, boot, [(0.81, 0.69, 0.69), (1.042, 0.645, 0.645)])
+    done()
+    part("Hand" + tag)
+    tube(wrist, fist, 0.05, boot, 9)
+    oval(fist, (0.065, 0.063, 0.073), boot, 9, 5)
+    for j in range(3):
+        box(fist + V((-a * 0.019, -0.04, 0.034 - j * 0.034)), (0.089, 0.054, 0.036), boot, 0.009)
+    oval(fist + V((-a * 0.054, -0.009, 0.03)), (0.031, 0.042, 0.032), boot, 8, 4)
+    done()
+
+
 def actor(k, name):
     global pieces
     collection(name)
     pieces = []
     big = k == 1
     lady = k == 2
+    custom = {3: (slug_costume, slug_arm), 4: (vince_costume, vince_arm)}.get(k)
     H, W, D, hip, S = [
         (1.70, 0.279, 0.164, 0.902, 1.404),
         (1.773, 0.375, 0.222, 0.905, 1.481),
         (1.646, 0.246, 0.148, 0.913, 1.362),
+        (1.718, 0.332, 0.199, 0.908, 1.438),
+        (1.734, 0.264, 0.158, 0.936, 1.437),
     ][k]
-    suit = [tan, blue, wool][k]
-    glove = [boot, boot, ink][k]
-    trouser = [black, blue, ink][k]
-    head(k, H)
-    torso(k, H, W, D, hip, S)
+    if custom:
+        costume, make_arm = custom
+        skin, trouser = costume(H, hip)
+        glove = boot
+    else:
+        suit = [tan, blue, wool][k]
+        glove = [boot, boot, ink][k]
+        trouser = [black, blue, ink][k]
+        head(k, H)
+        torso(k, H, W, D, hip, S)
     bones = {
         "Hips": ((0, 0, hip), (0, 0, hip + 0.109), None),
         "Spine": ((0, 0, hip + 0.109), (0, 0, H - 0.159), "Hips"),
         "Head": ((0, 0, H - 0.159), (0, 0, H + 0.169), "Spine"),
     }
-    if not big:
+    if k in (0, 2):
         bones["Coat"] = ((0, 0, hip + 0.064), (0, 0, hip - 0.227), "Hips")
         bones["CoatHem"] = ((0, 0, hip - 0.227), (0, 0, hip - 0.54), "Coat")
     holds = []
@@ -775,7 +1002,7 @@ def actor(k, name):
         bones["Thigh" + tag] = (A, B, "Hips")
         bones["Shin" + tag] = (B, C, "Thigh" + tag)
         bones["Foot" + tag] = (C, T, "Shin" + tag)
-        r = [0.126, 0.147, 0.111][k]
+        r = [0.126, 0.147, 0.111, 0.14, 0.115][k]
         joint(
             A, B, C, r, "Thigh" + tag, "Shin" + tag,
             [(-0.055, 0.66, 0.7), (0.29, 0.96, 0.98), (0.8, 0.768, 0.78),
@@ -811,6 +1038,9 @@ def actor(k, name):
             oval(C + V((a * 0.042, -0.165, -0.063)), (0.091, 0.073, 0.041), cream, 12, 6, R("Z", 15 * a))
         done()
         A = V((a * (W - 0.018), 0, S - 0.04))
+        if custom:
+            make_arm(bones, tag, a, A, skin)
+            continue
         B = V(
             [
                 (a * 0.381, -0.059 if a == 1 else -0.114, 1.115),
@@ -823,10 +1053,7 @@ def actor(k, name):
             G = V((0.188, -0.446, 1.161)) if a == 1 else V((-0.243, -0.363, 1.086))
         if lady:
             G = V((0.377, -0.292, 1.271)) if a == 1 else V((-0.364, -0.198, 0.829))
-        F = G - (G - B).normalized() * 0.085
-        bones["Arm" + tag] = (A, B, "Spine")
-        bones["Forearm" + tag] = (B, F, "Arm" + tag)
-        bones["Hand" + tag] = (F, G + (G - F) * 0.78, "Forearm" + tag)
+        F = arm_bones(bones, tag, A, B, G)
         r = [0.12, 0.139, 0.103][k]
         joint(
             A, B, F, r, "Arm" + tag, "Forearm" + tag,
@@ -940,6 +1167,7 @@ sc.render.fps = 24
 
 
 def animate(arm, k):
+    wide = k in (1, 3)
     ad = arm.animation_data_create()
     pb = arm.pose.bones
     obj = next(o for o in arm.children if o.type == "MESH" and o.vertex_groups)
@@ -978,7 +1206,7 @@ def animate(arm, k):
         b0, b1, b2 = [pb[n + tag] for n in ("Thigh", "Shin", "Foot")]
         base = b0.head.copy()
         floor = -min((foot @ (v - b2.bone.head_local)).z for v in solepts[tag])
-        goal = V((side * (0.122 if k != 1 else 0.176), y, max(z, floor + 0.005)))
+        goal = V((side * (0.176 if wide else 0.122), y, max(z, floor + 0.005)))
         axis = goal - base
         L = min(axis.length, b0.length + b1.length - 0.003)
         axis.normalize()
@@ -1035,7 +1263,7 @@ def animate(arm, k):
                 -11 * c if run else 2 * c,
             )
             pose("Head", -9 if run else -2 * s, 0, 6 * c if run else -5 * c)
-            if k != 1:
+            if "Coat" in pb:
                 pose("Coat", 27 + 3 * cos(2 * u) if run else 0.5 + 0.5 * c, 2 * s if run else 0)
                 pose("CoatHem", 9 + 5 * sin(2 * u) if run else 0.7 * s, 3 * c if run else 0)
             for a, tag in [(-1, ".R"), (1, ".L")]:
@@ -1043,10 +1271,10 @@ def animate(arm, k):
                 if run:
                     bpy.context.view_layer.update()
                     stride(tag, a, frame - 1 + (8 if a < 0 else 0), frame)
-                    pose("Arm" + tag, (4 * c if k == 1 else 28 * cos(t)) - 8, 0, 4 * c)
-                    pose("Forearm" + tag, (-6 - 3 * c if k == 1 else -21 - 5 * cos(t)))
+                    pose("Arm" + tag, (4 * c if wide else 28 * cos(t)) - 8, 0, 4 * c)
+                    pose("Forearm" + tag, (-6 - 3 * c if wide else -21 - 5 * cos(t)))
                 else:
-                    pose("Arm" + tag, -1.4 * s, 0 if k == 1 else a * 0.93 * c)
+                    pose("Arm" + tag, -1.4 * s, 0 if wide else a * 0.93 * c)
                     pose("Forearm" + tag, 1.8 * c)
         ad.action = None
         track = ad.nla_tracks.new()

@@ -60,12 +60,12 @@ Press a pad button while the game tab is active so the browser exposes the contr
 
 [Watch a staged revolver theft, a dodge and a bat strike](previews/CloseQuarters.mp4) · [See the four ammunition displays](previews/Ammo.png)
 
-- **Vince** wears a cream bowler and a blue suit. Look for him at the north end of the lounge. His revolver holds six rounds and fires quick, individually aimed bullets. When he reloads, all six cases come out together. It takes him 2.1 seconds. If you take the revolver you get the remaining rounds.
-- **Slug** wears a rust coat and carries a baseball bat. He patrols the Long Bar, Grand Ballroom, Supper Club and Card Room. He runs around obstacles and commits to the red arc when he winds up. Dodge out of the arc, interrupt him with a throw, or keep a desk between you. Take his bat and use the fire button to swing. One swing can hit several guards within 1.55 metres. You can also throw and recover the bat.
+- **Vince** wears a straw boater, tinted glasses and a blue waistcoat over rolled white sleeves. Look for him at the north end of the lounge. His revolver holds six rounds and fires quick, individually aimed bullets. When he reloads, all six cases come out together. It takes him 2.1 seconds. If you take the revolver you get the remaining rounds.
+- **Slug** wears a rust flat cap, a sleeveless undershirt and red suspenders. He carries a baseball bat. He patrols the Long Bar, Grand Ballroom, Supper Club and Card Room. He runs around obstacles and commits to the red arc when he winds up. Dodge out of the arc, interrupt him with a throw, or keep a desk between you. Take his bat and use the fire button to swing. One swing can hit several guards within 1.55 metres. You can also throw and recover the bat.
 - **Duet** fires seven pellets over a 12° arc. The two-shell limit is unchanged.
 - **Accuracy** on pause and at the end of a run counts firearm discharges that hit at least one guard. Each shotgun blast counts once, even when it takes down several guards. Each round of automatic fire counts individually. Throws, dry fires, melee and friendly fire by guards are excluded. A dash means no shots fired. Restarting clears the stats.
 
-The new costumes use Bruno’s and Rook’s rigs with new colors. The revolver and bat are built in Three.js in `src/arms.js`. The revolver uses a lower-pitched pistol recording with a synthesized tail.
+Vince and Slug each have their own model and animation clips. The revolver and bat are built in Three.js in `src/arms.js`. The revolver uses a lower-pitched pistol recording with a synthesized tail.
 
 ### Difficulty
 
@@ -146,13 +146,15 @@ The showcase cuts between clips. The reel shows idle, run, a quarter-speed repla
 
 ## Import the models
 
-Each file in **models** is a separate glTF 2.0 binary with embedded materials. Each character includes the carried props on hand bones. The four loose props are also available for separate placement. The character clips are in place. Move the character root in your engine, starting around 3.7 m/s for the run. In Blender, character forward is –Y, vehicle forward is +X, and up is +Z. GLB exports use glTF's Y-up convention.
+Each file in **models** is a separate glTF 2.0 binary with embedded materials. Rook, Nell and Bruno include carried props on their hand bones. Vince’s revolver and Slug’s bat are separate models attached in the game. The four loose props are also available for separate placement. The character clips are in place. Move the character root in your engine, starting around 3.7 m/s for the run. In Blender, character forward is –Y, vehicle forward is +X, and up is +Z. GLB exports use glTF's Y-up convention.
 
 | GLB | Contents | Triangles |
 | --- | --- | ---: |
 | Rook | Collector in a sand trench coat and fedora, two contrasting pistols | 7,200 |
 | Bruno | Boss in a pinstripe suit and bowler, drum-style prop | 8,380 |
 | Nell | Driver in a scarlet coat and feathered cloche, short double-barrel prop | 8,460 |
+| Vince | Revolver guard in a straw boater and blue waistcoat | 5,860 |
+| Slug | Bat guard in a flat cap and crossed suspenders | 5,840 |
 | Regent | Green enclosed sedan with a trunk | 25,376 |
 | Lark | Red two-seat roadster with a deck spare | 27,056 |
 | Pearl, Onyx | Light and dark pistol variants | 856 each |
@@ -163,11 +165,11 @@ Triangle counts include the carried weapons. Each character uses a 15-bone rig w
 
 ## Scope and checks
 
-These are prototype assets. Extreme poses may still cause clothing or hands to intersect. The GLBs contain decorative props and locomotion clips. The game handles collision, aiming, hits and damage at runtime. All nine binaries were reimported into clean Blender scenes. The checks cover rig counts, animation changes, loop closure, coat clearance against the legs in every idle and run frame, and separate wheel meshes.
+These are prototype assets. Extreme poses may still cause clothing or hands to intersect. The GLBs contain decorative props and locomotion clips. The game handles collision, aiming, hits and damage at runtime. All eleven binaries were reimported into clean Blender scenes. The checks cover rig counts, animation changes, loop closure, coat clearance against the legs in every idle and run frame, and separate wheel meshes.
 
 ## Optional rebuild
 
-The source is in **tools**. The files above are ready to use without running these commands. Run from this folder on a copy if you have made edits. The generator replaces the named Blender scene and GLBs.
+The source is in **tools**. The files above are ready to use without running these commands. Run from this folder on a copy if you have made edits. The generator replaces the named Blender scene and GLBs. To rebuild just Vince or Slug, append `-- --vince-only` or `-- --slug-only` to the export command.
 
 ```sh
 BLENDER=/Applications/Blender.app/Contents/MacOS/Blender

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { batRecovery, dodgePose, pistol, weapons } from './sim.js'
-import { handWeapon, rookLongGuns } from './arms.js'
+import { handWeapon, longGunPose } from './arms.js'
 import { separateHat } from './hat.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -11,17 +11,16 @@ const loader = new GLTFLoader()
 // Bake the palette into vertex colors. Parts on the same skeleton can share
 // one draw, while the original Blender files stay completely editable.
 const surface = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: T.DoubleSide })
-function tinted(mesh, palette) {
+function tinted(mesh) {
   const geom = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()
   const count = geom.attributes.position.count,
     colors = new Float32Array(count * 3)
-  const tint = palette?.[mesh.material.name]
-  const color = tint ? new T.Color(tint) : mesh.material.color
+  const color = mesh.material.color
   for (let i = 0; i < count; i++) color.toArray(colors, i * 3)
   geom.setAttribute('color', new T.BufferAttribute(colors, 3))
   return geom
 }
-function optimize(gltf, palette) {
+function optimize(gltf) {
   const groups = new Map(),
     remove = new Set()
   gltf.scene.traverse((o) => {
@@ -35,7 +34,7 @@ function optimize(gltf, palette) {
   })
   for (const siblings of groups.values()) {
     const [first, ...others] = siblings
-    const geo = mergeGeometries(siblings.map((mesh) => tinted(mesh, palette)))
+    const geo = mergeGeometries(siblings.map(tinted))
     if (!geo) continue
     separateHat(geo, first.skeleton, surface)
     first.geometry = geo
@@ -45,32 +44,11 @@ function optimize(gltf, palette) {
   }
   for (const obj of remove) obj.removeFromParent()
 }
-// Reuse the original skeletons and animations, including detachable hats.
-const costumes = {
-  Bruno: ['Vince', { 'Petrol worsted': 0x34375c, 'Satin peak': 0x191c3c,
-    'Silk • vermilion': 0x314988, 'Chalk stripe': 0x9794ad }],
-  Rook: ['Slug', { 'Jet felt': 0x58221b, 'Silk • vermilion': 0xffbc56,
-    'Oatmeal gabardine': 0xa54323, 'Turned collar': 0x63251b }],
-}
 export async function loadModels(paths) {
   await Promise.all(
     Object.entries(paths).map(async ([file, url]) => {
       const name = file.split('/').pop().split('.')[0]
       const asset = url instanceof ArrayBuffer ? await loader.parseAsync(url, '') : await loader.loadAsync(url)
-      if (costumes[name]) {
-        const [alias, palette] = costumes[name]
-        const variant = { scene: clone(asset.scene), animations: asset.animations }
-        optimize(variant, palette)
-        if (alias === 'Vince') {
-          // Only change the bowler felt. The original shares its dye with hair and eyes.
-          const colors = variant.scene.getObjectByName('LooseHat').geometry.attributes.color
-          const ivory = new T.Color(0xffe9c1)
-          for (let i = 0; i < colors.count; i++) {
-            if (colors.getZ(i) < 0.025) colors.setXYZ(i, ivory.r, ivory.g, ivory.b)
-          }
-        }
-        store[alias] = variant
-      }
       optimize(asset)
       store[name] = asset
     }),
@@ -109,38 +87,48 @@ function pointJoint(bone, next, goal) {
   bone.quaternion.premultiply(q)
   bone.updateWorldMatrix(false, true)
 }
-// Rook's gloves are modelled around the pistol sockets. Place the centre of
-// the curled fingers on each handle, then convert back to the socket frame.
-// Weapon space is +Z forward, +Y up. The exported pistols point along +X.
-function gloveTarget(x, y, z, pitch = 0, roll = 0, yaw = 0) {
-  const target = new T.Object3D()
-  target.rotation.set(pitch, yaw, roll, 'ZXY')
-  target.position.set(0, 0.03, 0.033).applyQuaternion(target.quaternion)
-  target.position.add(new T.Vector3(x, y, z))
-  target.rotateY(-Math.PI / 2)
-  return target
+// Only Rook has a pistol socket on each wrist. The guards' fists are
+// modelled 85 mm along the local hand bone, regardless of any prop children.
+function handSocket(hand, rook) {
+  if (rook) return hand.children[0]
+  const socket = new T.Object3D()
+  socket.position.y = 0.085
+  // Preserve the knuckles-up roll of the rest pose. The exported hand
+  // axes differ between rigs and between Nell's left and right wrists.
+  const bind = hand.getWorldQuaternion(new T.Quaternion())
+  const axis = new T.Vector3(0, 1, 0).applyQuaternion(bind)
+  socket.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), axis).premultiply(bind.invert())
+  return socket
 }
 
-function rookGrips(gun, weapon) {
+function weaponGrips(gun, weapon, rook) {
   if (gun === 'Twins') return weapon.children
-  let right, left
-  if (gun === 'Bat') {
-    right = gloveTarget(0, 0, 0.068, Math.PI / 2, 2.2)
-    left = gloveTarget(0, 0, -0.041, Math.PI / 2, -2.2)
-  } else if (gun === 'Revolver') {
-    right = gloveTarget(0, -0.035, -0.03)
-    left = gloveTarget(0.065, -0.062, -0.025, -0.28, 0.45, -0.68)
-  } else {
-    const { trigger, support } = rookLongGuns[gun]
-    right = gloveTarget(...trigger)
-    left = gloveTarget(...support, -0.98, 1.15)
+  function target(x, y, z, pitch = 0, roll = 0, yaw = 0) {
+    const grip = new T.Object3D()
+    grip.rotation.set(pitch, yaw, roll, 'ZXY')
+    grip.position.set(x, y, z)
+    if (rook) {
+      // Shift from curled fingers to the pistol origin. The pistols point
+      // along +X in the export and the equipped weapons point along +Z.
+      grip.translateY(0.03).translateZ(0.033).rotateY(-Math.PI / 2)
+    }
+    weapon.add(grip)
+    return grip
   }
-  weapon.add(right, left)
-  return [right, left]
+  if (gun === 'Bat') {
+    // Slug's wider grip keeps the wrapped wrist clear of his bottom hand.
+    const top = target(0, 0, rook ? 0.068 : 0.086, Math.PI / 2, 2.2)
+    const bottom = rook ? target(0, 0, -0.041, Math.PI / 2, -2.2) : target(0, 0, -0.041, 0.82, -1.48)
+    return [top, bottom]
+  }
+  if (gun === 'Revolver') {
+    return [target(0, -0.035, -0.03), target(0.065, -0.062, -0.025, -0.28, 0.45, -0.68)]
+  }
+  const { trigger, support } = longGunPose(gun, rook)
+  return [target(...trigger), target(...support, -0.98, 1.15)]
 }
 
-function armTarget(arm, forearm, hand, grip) {
-  const socket = hand.children[0]
+function armTarget(arm, forearm, hand, grip, socket) {
   const orientation = grip.getWorldQuaternion(new T.Quaternion())
     .multiply(rot.copy(socket.quaternion).invert())
   const scale = hand.getWorldScale(tmp).x
@@ -223,6 +211,11 @@ export function person(name, playing = true) {
     if (o.isBone) bones[o.name.replace(/[^a-zA-Z]/g, '')] = o
     if (playing && o.isMesh && !o.isSkinnedMesh && o.name !== 'LooseHat') o.visible = false
   })
+  const rook = name === 'Rook'
+  const spread = rook ? 0.325 : Math.abs(bones.ArmR.position.x) + 0.1
+  const rightSocket = handSocket(bones.HandR, rook)
+  const leftSocket = handSocket(bones.HandL, rook)
+  const restR = bones.HandR.quaternion.clone(), restL = bones.HandL.quaternion.clone()
   const swingHem = playing && bones.CoatHem && coatMotion(bones.CoatHem)
   const mix = new T.AnimationMixer(body)
   const actions = store[name].animations
@@ -240,7 +233,12 @@ export function person(name, playing = true) {
     gun = type
     weapon = type ? equipment(type) : null
     if (weapon) hands.add(weapon)
-    grips = weapon && name === 'Rook' ? rookGrips(gun, weapon) : null
+    else {
+      // The clips leave wrists at rest, so the mixer can skip writing them.
+      bones.HandR.quaternion.copy(restR)
+      bones.HandL.quaternion.copy(restL)
+    }
+    grips = weapon && weaponGrips(gun, weapon, rook)
   }
   function turnShoulders(angle) {
     bones.Hips.rotateY(angle * 0.4)
@@ -248,17 +246,17 @@ export function person(name, playing = true) {
     bones.Head.rotateY(-angle)
     twist += angle
   }
-  function poseRook(height) {
+  function poseArms(height) {
     base.updateWorldMatrix(true, true)
     const arms = [
-      armTarget(bones.ArmR, bones.ForearmR, bones.HandR, grips[0]),
-      armTarget(bones.ArmL, bones.ForearmL, bones.HandL, grips[1]),
+      armTarget(bones.ArmR, bones.ForearmR, bones.HandR, grips[0], rightSocket),
+      armTarget(bones.ArmL, bones.ForearmL, bones.HandL, grips[1], leftSocket),
     ]
     const twins = gun === 'Twins'
     keepInReach(weapon, arms)
     for (const [index, arm] of arms.entries()) {
       const k = index ? 1 : -1
-      const elbow = new T.Vector3(k * 0.325, height - (twins ? 0.105 : 0.24), twins ? 0.221 : 0.14)
+      const elbow = new T.Vector3(k * spread, height - (twins ? 0.105 : 0.24), twins ? 0.221 : 0.14)
       aimGrip(arm, hands.localToWorld(elbow))
     }
   }
@@ -306,32 +304,24 @@ export function person(name, playing = true) {
     if (gun === 'Bat') {
       // Cock the bat over the right shoulder, sweep through centre on contact, then recover.
       const swing = a.swing
-      let turn = -0.77, lift = a.stun ? -0.5 : 0.53
+      const ready = rook ? 0 : 0.19
+      let turn = -0.77 - ready, lift = a.stun ? -0.5 : 0.53 + ready
       if (swing) {
         const t = swing.time
         const wind = T.MathUtils.smoothstep(t, -swing.windup, -0.06)
         const sweep = T.MathUtils.smoothstep(t, -0.06, 0.085)
         const recover = T.MathUtils.smoothstep(t, 0.09, batRecovery)
-        turn += (-0.96 * wind + 3.22 * sweep) * (1 - recover)
-        lift += (0.39 * wind - 1.04 * sweep) * (1 - recover)
+        turn += ((ready - 0.96) * wind + 3.22 * sweep) * (1 - recover)
+        lift += ((0.39 - ready) * wind - 1.04 * sweep) * (1 - recover)
         pivot.rotation.y = turn * 0.23
       }
       weapon.position.set(
-        (grips ? 0.12 : 0.22) * Math.sin(turn),
+        (rook ? 0.12 : 0.17) * Math.sin(turn),
         height + lift * 0.11,
-        (grips ? 0.24 : 0.36) + 0.14 * Math.cos(turn),
+        (rook ? 0.24 : 0.31) + 0.14 * Math.cos(turn),
       )
       weapon.rotation.set(-lift, turn, 0, 'YXZ')
-      if (grips) return poseRook(height)
-      base.updateWorldMatrix(true, true)
-      for (const s of ['L', 'R']) {
-        const k = s === 'R' ? -1 : 1
-        const elbow = hands.localToWorld(new T.Vector3(0.29 * k + weapon.position.x * 0.55, height - 0.16, 0.21))
-        const grip = weapon.localToWorld(new T.Vector3(0, 0, -k * 0.065))
-        pointJoint(bones['Arm' + s], bones['Forearm' + s], elbow)
-        pointJoint(bones['Forearm' + s], bones['Hand' + s], grip)
-      }
-      return
+      return poseArms(height)
     }
     const back = twins ? 0 : a.flash * 1.8 + reload * 0.14
     weapon.position.set(twins ? 0 : -0.122, height, pistol.grip - back)
@@ -342,30 +332,13 @@ export function person(name, playing = true) {
         hand.rotation.x = -kick * 1.45
       }
     } else weapon.rotation.x = -a.flash * 1.45 + reload * 0.57
-    if (grips) {
-      const longGun = rookLongGuns[gun]
-      if (longGun) {
-        // Lead with the left shoulder and seat the stock against the right.
-        turnShoulders(-0.76)
-        weapon.position.set(longGun.x, height, longGun.z - back * 0.25)
-      } else if (gun === 'Revolver') turnShoulders(-0.26)
-      return poseRook(height)
-    }
-    base.updateWorldMatrix(true, true)
-    for (const s of ['L', 'R']) {
-      const k = s === 'R' ? -1 : 1
-      const elbow = hands.localToWorld(new T.Vector3(k * (twins ? 0.325 : 0.263), height - 0.105, 0.221))
-      const recoil = twins && k === a.side ? a.flash * 1.8 : back
-      const grip = hands.localToWorld(
-        new T.Vector3(
-          twins ? pistol.offset * k : k === -1 ? -0.122 : 0.008,
-          height - (k === 1 ? 0.1 * reload : 0),
-          0.53 - recoil + (!twins && k === 1 && gun !== 'Revolver' ? 0.185 : 0),
-        ),
-      )
-      pointJoint(bones['Arm' + s], bones['Forearm' + s], elbow)
-      pointJoint(bones['Forearm' + s], bones['Hand' + s], grip)
-    }
+    const longGun = longGunPose(gun, rook)
+    if (longGun) {
+      // Lead with the left shoulder and seat the stock against the right.
+      turnShoulders(longGun.twist)
+      weapon.position.set(longGun.x, height, longGun.z - back * 0.25)
+    } else if (gun === 'Revolver') turnShoulders(-0.26)
+    poseArms(height)
   }
   function release(a) {
     // Pose once at the last simulation position, including offscreen deaths.

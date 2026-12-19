@@ -45,8 +45,8 @@ for file in sorted((root / "models").glob("*.glb")):
     bpy.ops.import_scene.gltf(filepath=str(file))
     sc = bpy.context.scene
     arms = [o for o in sc.objects if o.type == "ARMATURE"]
-    if file.stem in ["Bruno", "Rook", "Nell"]:
-        assert len(arms) == 1 and len(arms[0].pose.bones) == (15 if file.stem == "Bruno" else 17)
+    if file.stem in ["Bruno", "Rook", "Nell", "Slug", "Vince"]:
+        assert len(arms) == 1 and len(arms[0].pose.bones) == (17 if file.stem in ["Rook", "Nell"] else 15)
         arm = arms[0]
         clearance = coat_clearance(arm) if "CoatHem" in arm.pose.bones else None
         for t in arm.animation_data.nla_tracks:

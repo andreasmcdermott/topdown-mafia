@@ -163,13 +163,16 @@ test('long gun light reaches the barrel but stops at intervening cover', () => {
     fx.spawn(shot, { cover })
     return scene.children.find((o) => o.isPointLight && o.intensity > 0).position.x
   }
-  const guard = muzzleX([])
-  assert.ok(guard > 7)
+  const nell = muzzleX([])
+  assert.ok(nell > 7)
   shot.id = 0
   const duet = muzzleX([])
   shot.gun = 'Orchestra'
   const orchestra = muzzleX([])
-  assert.ok(guard > duet && duet > orchestra && orchestra > 7)
+  assert.ok(nell < duet)
+  shot.id = 1
+  const bruno = muzzleX([])
+  assert.ok(bruno > duet && duet > orchestra && orchestra > 7)
   assert.ok(muzzleX([{ x: 6.85, y: 14, w: 0.3, h: 4 }]) <= 6.701)
 })
 

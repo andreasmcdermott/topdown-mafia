@@ -39,6 +39,17 @@ def export(root, name):
             p.matrix_basis = Matrix.Identity(4)
 
 
+# Game-only characters stay outside the original studio lineup.
+extras = [(3, "Slug", "bruiser"), (4, "Vince", "cardsharp")]
+selected = [item for item in extras if f"--{item[1].lower()}-only" in sys.argv]
+for index, name, role in selected or extras:
+    extra = actor(index, name + " • " + role)
+    export(extra, name)
+    extra.users_collection[0].hide_render = True
+    extra.users_collection[0].hide_viewport = True
+if selected:
+    sys.exit(0)
+
 for root, name in zip(
     cast + cars + props, "Rook Bruno Nell Regent Lark Pearl Onyx Orchestra Duet".split()
 ):

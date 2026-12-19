@@ -10,7 +10,7 @@ import { freight } from '../src/freight.js'
 
 before(async () => {
   const sources = {}
-  for (const name of ['Rook', 'Nell', 'Bruno', 'Pearl', 'Onyx', 'Duet', 'Orchestra']) {
+  for (const name of ['Rook', 'Nell', 'Bruno', 'Slug', 'Vince', 'Pearl', 'Onyx', 'Duet', 'Orchestra']) {
     const data = await readFile(new URL('../models/' + name + '.glb', import.meta.url))
     sources[name] = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
   }
@@ -65,6 +65,18 @@ test('the three costume rigs collapse from their current poses and keep their bo
   }
   physics.dispose()
   assert.equal(scene.children.filter((o) => o.name === 'LooseHat').length, 0)
+})
+
+test('Slug drops the bat and loses his flat cap when hit mid-swing', () => {
+  const { game, scene, physics, fall } = fixture()
+  const slug = game.enemies.find((guard) => guard.model === 'Slug')
+  const { rig } = fall(slug.id, 6, 17, Math.PI, true, {
+    swing: { time: 0, windup: 0.36, yaw: 0 },
+  })
+  assert.equal(rig.bones.CoatHem, undefined)
+  assert.equal(game.drops[0].gun, 'Bat')
+  assert.equal(scene.getObjectByName('LooseHat').parent, scene)
+  physics.dispose()
 })
 
 test('physics respects pause and game time, and a wall blocks a moving body', () => {
