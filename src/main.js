@@ -11,6 +11,7 @@ import { Crossing, Escape, river, getaway } from './road.js'
 import { roadView } from './roadview.js'
 import { makeView } from './gameview.js'
 import { shakeLevels } from './cameraShake.js'
+import { advanceDeath, deathDuration } from './death.js'
 import { enableAudio, motor, sound, setMix, setVolumes, nextTrack } from './audio.js'
 
 const paths = import.meta.glob('../models/*.glb', {
@@ -90,7 +91,7 @@ let renderer,
   back = 'menu',
   elapsed = 0,
   rest = 0,
-  timeout = 0
+  endingAge = 0
 let select = 0,
   prevButtons = [],
   padYaw = -Math.PI / 2,
@@ -172,7 +173,8 @@ function show(mode) {
   const fromGame = phase === 'play' || phase === 'ending'
   cursor.hide()
   phase = mode
-  setMix(mode, mode === 'play' && game.slow)
+  const dying = mode === 'ending' && !game.player.alive
+  setMix(dying ? 'death' : mode, mode === 'play' && game.slow)
   clear()
   select = 0
   const home = mode === 'menu',
@@ -181,10 +183,10 @@ function show(mode) {
   $('home').hidden = !home
   $('tools').hidden = !home
   $('overlay').hidden = playing || home
-  $('hud').hidden = !playing
+  $('hud').hidden = !playing || dying
   $('marks').hidden = !playing
   document.body.classList.toggle('live', live)
-  document.body.classList.toggle('slow', live && game.slow)
+  document.body.classList.toggle('slow', dying || (live && game.slow))
   if (live && !pointer.pad) captureMouse()
   const drive = game.map === getaway
   const chase = game.map === river
@@ -545,11 +547,11 @@ function readInput() {
   const changed = notch !== stickMenu
   stickMenu = notch
   if (edge(9) || edge(1)) cancel()
+  else if (edge(3) && ['play', 'ending', 'dead'].includes(phase)) action('again')
   else if (phase === 'play') {
     if (edge(0)) queueDodge(movement(x, y))
     if (edge(2)) pick = true
     if (edge(5)) secondary = true
-    if (edge(3)) action('again')
   } else if (phase !== 'ending') {
     if (['menu', 'settings'].includes(phase) && (edge(14) || edge(15))) adjustLevel(edge(14) ? -1 : 1)
     if (edge(12) || (changed && notch === -1)) highlight(select - 1)
@@ -575,7 +577,8 @@ function resize() {
 }
 let last = performance.now()
 function draw(now) {
-  const dt = Math.min(0.083, Math.max(0, (now - last) / 1000))
+  const realDt = Math.max(0, (now - last) / 1000)
+  const dt = Math.min(0.083, realDt)
   last = now
   const input = readInput()
   if (phase === 'menu' || (['how', 'settings', 'levels'].includes(phase) && back === 'menu')) {
@@ -607,23 +610,23 @@ function draw(now) {
       if (game.status !== 'playing') {
         sound(game.status)
         show('ending')
-        timeout = 1.32
+        endingAge = 0
       }
     } else if (phase === 'ending') {
-      const motion = dt * (game.slow ? 0.54 : 0.82)
-      // Keep the death replay on the same fixed steps as live shots. The run
-      // clock, input and AI stay stopped, even if the last round is still flying.
-      if (!game.player.alive) {
-        rest += motion
-        while (rest >= STEP) {
-          game.afterDeath(STEP)
-          rest -= STEP
-        }
+      if (game.player.alive) {
+        // Wins and missed driving objectives keep their existing transition.
+        endingAge += dt
+        view.update(dt * (game.slow ? 0.54 : 0.82), dt, pointer)
+        if (endingAge >= 1.32) show(game.status)
+      } else {
+        const previous = endingAge
+        endingAge = Math.min(deathDuration, endingAge + realDt)
+        const motion = advanceDeath(game, previous, endingAge)
+        // Leave 160 ms for the bullet-time tint to fade as speed returns to normal.
+        if (previous < 0.64 && endingAge >= 0.64) document.body.classList.remove('slow')
+        view.update(motion, dt, pointer, endingAge)
+        if (endingAge >= deathDuration) show(game.status)
       }
-      view.update(motion, dt, pointer)
-      timeout -= dt
-      if (!game.player.alive && game.shots.length) timeout = Math.max(timeout, 0.16)
-      if (timeout <= 0) show(game.status)
     }
     renderer.render(view.scene, view.cam)
   }

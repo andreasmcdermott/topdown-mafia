@@ -8,6 +8,7 @@ import { effects } from './effects.js'
 import { casings } from './casings.js'
 import { ammoDisplay } from './ammo.js'
 import { cameraShake } from './cameraShake.js'
+import { focusDeath } from './death.js'
 import { sound } from './audio.js'
 import { dist, padAimDistance, usable, weapons, STUN_SECONDS, THROW_SECONDS, DODGE_COOLDOWN } from './sim.js'
 import { combatHeight } from './level.js'
@@ -261,6 +262,7 @@ export function makeView(game, settings) {
     labels.shadowBlur = 4
     labels.shadowColor = '#090308'
     const p = game.player
+    if (!p.alive) return
     minimap(p, dt)
     for (const e of game.enemies) {
       if (!e.alive) continue
@@ -383,7 +385,6 @@ export function makeView(game, settings) {
       }
     }
     while (alerts[0]?.age >= 0.42) alerts.shift()
-    if (!p.alive) return
     const [x, y] = pointer.pad
       ? pixel(
           { x: p.x + Math.cos(p.yaw) * padAimDistance, y: p.y + Math.sin(p.yaw) * padAimDistance },
@@ -430,7 +431,7 @@ export function makeView(game, settings) {
       take.querySelector('span').textContent = action + weapons[d.gun].name + rounds
     }
   }
-  function update(dt, elapsed, pointer) {
+  function update(dt, elapsed, pointer, deathAge = 0) {
     const p = game.player
     if (slow !== game.slow) {
       slow = game.slow
@@ -487,6 +488,7 @@ export function makeView(game, settings) {
     lamps(ragdolls.loose.lamps, p, dt)
     level.update(game.doors)
     camera(elapsed)
+    if (deathAge && settings.shake !== 'Off') focusDeath(shake.cam, p, deathAge)
     // Offscreen patrols keep simulating. Skip rig updates and shadow draws beyond the camera.
     const centerY = cam.position.z - Math.cos(tilt) * 34
     for (const a of game.actors) {

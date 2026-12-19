@@ -634,9 +634,37 @@ test('denied capture keeps mouse input active and a later click can capture', as
   expect(await page.evaluate(() => document.pointerLockElement?.id)).toBe('game')
 })
 
+test('keyboard and gamepad can restart during the death slowdown', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.pad = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [window.pad] })
+  })
+  await page.route('**/src/sim.js*', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.text()) + `
+      Game.prototype.tick = function (input) {
+        if (input.fire) this.kill(this.player, 0)
+      }
+    `
+    await route.fulfill({ response, body })
+  })
+  await page.goto('/')
+  await page.getByText('Start game').click()
+  for (const pad of [false, true]) {
+    await page.mouse.click(588, 300)
+    await page.waitForSelector('body.slow:not(.live)')
+    await expect(page.locator('#overlay')).toBeHidden()
+    if (pad) await page.evaluate(() => { window.pad.buttons[3].pressed = true })
+    else await page.keyboard.press('Backspace')
+    await expect(page.locator('body')).toHaveClass('live', { timeout: 900 })
+    await expect(page.locator('#ammo span')).toHaveText('16')
+    await expect(page.locator('#charge')).toHaveJSProperty('value', 1)
+  }
+})
+
 test('the death screen counts a shot that lands after the usual transition', async ({ page }) => {
   await mockCapture(page)
-  // Stage a trade and slow the outgoing round so it is still in flight after 1.32 seconds.
+  // Stage a trade with a round that needs more than a second of simulated travel.
   await page.route('**/src/sim.js*', async (route) => {
     const response = await route.fetch()
     const body = (await response.text()) + `

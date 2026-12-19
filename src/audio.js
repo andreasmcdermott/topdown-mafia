@@ -18,7 +18,7 @@ export function nextTrack() {
 
 const files = import.meta.glob('../audio/sfx/*.mp3', { query: '?inline', eager: true, import: 'default' })
 const samples = new Map()
-let ctx, master, effects, noise, music, musicGain, filter
+let ctx, master, effects, noise, music, musicGain, filter, effectFilter
 let muted = false, mode = 'menu', slowMix = false
 let musicLevel = 0.6, effectsLevel = 1
 
@@ -29,7 +29,21 @@ function mix() {
   const subdued = playing && slowMix
   const level = playing ? (subdued ? 0.45 : 0.8) : mode === 'menu' ? 1 : 0.28
   musicGain.gain.setTargetAtTime(level * musicLevel, t, 0.12)
-  filter.frequency.setTargetAtTime(subdued ? 850 : mode === 'ending' ? 420 : 18000, t, 0.09)
+  if (mode === 'death') {
+    // Let the initial hit through, then open both filters as time speeds up.
+    for (const [node, hz] of [[filter, 480], [effectFilter, 1800]]) {
+      node.frequency.cancelScheduledValues(t)
+      node.frequency.setTargetAtTime(hz, t, 0.04)
+      node.frequency.setValueAtTime(hz, t + 0.4)
+      node.frequency.exponentialRampToValueAtTime(18000, t + 0.8)
+    }
+  } else {
+    // An immediate retry must cancel the pending death ramps.
+    filter.frequency.cancelScheduledValues(t)
+    effectFilter.frequency.cancelScheduledValues(t)
+    filter.frequency.setTargetAtTime(subdued ? 850 : mode === 'ending' ? 420 : 18000, t, 0.09)
+    effectFilter.frequency.setTargetAtTime(20000, t, 0.015)
+  }
   effects.gain.setTargetAtTime(effectsLevel, t, 0.02)
   master.gain.setTargetAtTime(muted || document.hidden ? 0 : 0.48, t, 0.016)
 }
@@ -65,7 +79,11 @@ export function enableAudio() {
     master.connect(compressor)
     compressor.connect(ctx.destination)
     effects = ctx.createGain()
-    effects.connect(master)
+    effectFilter = ctx.createBiquadFilter()
+    effectFilter.type = 'lowpass'
+    effectFilter.frequency.value = 20000
+    effectFilter.Q.value = -3
+    effects.connect(effectFilter).connect(master)
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
     const data = noise.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1

@@ -34,7 +34,7 @@ The 54 × 30 metre floor has 19 automatic doors. Start in the quiet lobby and he
 | Pick up, swap or steal | E near a drop or stunned guard | X / Square |
 | Pause or resume | P / Esc | Start / Options |
 | How to play | H | Pause, then select How to play |
-| Restart | Backspace | Y / Triangle |
+| Restart immediately, even during the death slowdown | Backspace | Y / Triangle |
 | Menu | W and S or arrows, Enter, Esc | D-pad or left stick, A / Cross, B / Circle |
 
 Mouse play captures the cursor inside the game, including in windowed mode. **P** and the pause button keep the mouse captured. A separate menu cursor lets you adjust settings, retry or switch levels without moving your aim or triggering another capture notice. **Esc** releases the mouse and pauses active play. Switching windows also releases it. The browser may show its notice when you capture the mouse again. If capture is unavailable, aiming and menus still work with the native mouse.

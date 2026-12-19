@@ -6,6 +6,7 @@ import { duckCooldown, getaway, passengerSeat, reloadSeconds, roadCenter } from 
 import { sound, motor } from './audio.js'
 import { ammoDisplay } from './ammo.js'
 import { cameraShake } from './cameraShake.js'
+import { focusDeath } from './death.js'
 
 const $ = (id) => document.getElementById(id)
 const hud = $('marks').getContext('2d')
@@ -271,6 +272,7 @@ export function roadView(game, settings = {}) {
         3,
       )
     }
+    if (!game.player.alive) return
     for (const car of game.rivals) {
       if (!car.gunner.aim) continue
       const [x, y] = pixel({ x: car.x, y: car.y + bend(car.x) }, 2.24)
@@ -312,7 +314,7 @@ export function roadView(game, settings = {}) {
     if (driving) {
       targets()
       // The driving view has no gunsight. Show the cursor briefly for the pause button.
-      if (!pointer.pad && performance.now() - pointer.moved < 1500) {
+      if (p.alive && !pointer.pad && performance.now() - pointer.moved < 1500) {
         hud.beginPath()
         hud.arc(pointer.x, pointer.y, 4, 0, Math.PI * 2)
         hud.fillStyle = '#fff6d9'
@@ -338,7 +340,7 @@ export function roadView(game, settings = {}) {
       $('release').hidden = !game.slowExhausted
       $('release').textContent = pointer.pad ? 'Release LT' : 'Release Shift'
       for (const e of game.enemies) {
-        if (!e.active || !e.alive || Math.abs(e.x) > 8) continue
+        if (!p.alive || !e.active || !e.alive || Math.abs(e.x) > 8) continue
         const [x, y] = pixel(e)
         const radius = clamp(innerHeight * 0.043, 15, 48)
         const color = e.aim > 0.69 ? '#ff4d39' : golden
@@ -365,6 +367,10 @@ export function roadView(game, settings = {}) {
       }
       for (const s of game.shots)
         line(pixel(s), pixel({ x: s.x - s.vx * 0.029, y: s.y - s.vy * 0.029 }), '#ffdf88', 4)
+      if (!p.alive) {
+        hud.restore()
+        return
+      }
       const [x, y] = pointer.pad
         ? pixel({ x: p.x + Math.cos(p.yaw) * 3.1, y: p.y + Math.sin(p.yaw) * 3.1 }, 1.6, cam)
         : [pointer.x, pointer.y]
@@ -385,7 +391,7 @@ export function roadView(game, settings = {}) {
     }
     hud.restore()
   }
-  function update(dt, elapsed, pointer) {
+  function update(dt, elapsed, pointer, deathAge = 0) {
     const p = game.player
     if (slow !== game.slow) {
       slow = game.slow
@@ -456,6 +462,7 @@ export function roadView(game, settings = {}) {
       })
     }
     shake.update(elapsed, slow)
+    if (deathAge && settings.shake !== 'Off') focusDeath(shake.cam, p, deathAge)
     lark.group.position.z = p.car.y
     lark.group.rotation.set(driving ? -game.lateral * 0.007 : p.car.roll, -p.car.heading, 0, 'YZX')
     lark.damage(p.car)
