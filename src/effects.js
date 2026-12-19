@@ -217,8 +217,11 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     }
     update(marks, marks.count)
   }
-  function puff(x, y, h, angle, type) {
+  function puff(x, y, h, angle, type, slow) {
     const burst = type === 'smash', fire = type === 'fire', blood = type === 'blood'
+    // Give normal-speed hits a few extra frames of visible mist. Choose
+    // once at impact so switching bullet time never makes a cloud pop.
+    const boost = blood && !slow
     const count = blood ? 16 : burst ? 10 : fire ? 3 : 5
     for (let i = 0; i < count; i++) {
       if (clouds.length === puffLimit) clouds.shift()
@@ -227,10 +230,10 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       clouds.push({
         x, y, h, dir, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, vh: rnd(0.44, 1.55),
         age: 0,
-        life: blood ? rnd(0.21, 0.41) : rnd(0.37, burst ? 1 : 0.74),
-        r: rnd(0.22, burst ? 0.73 : 0.49),
+        life: boost ? rnd(0.27, 0.47) : blood ? rnd(0.21, 0.41) : rnd(0.37, burst ? 1 : 0.74),
+        r: rnd(0.22, burst ? 0.73 : 0.49) * (boost ? 1.12 : 1),
         tint: blood ? pick(reds) : fire ? 0xc2c7d3 : 0xf5d4a6,
-        opacity: blood ? 0.45 : fire ? 0.22 : 0.33,
+        opacity: boost ? 0.55 : blood ? 0.45 : fire ? 0.22 : 0.33,
       })
     }
   }
@@ -281,7 +284,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       y += reach * dy
       h = 1.37
     }
-    if (!lamp) puff(x, y, h, angle, e.type)
+    if (!lamp) puff(x, y, h, angle, e.type, game?.slow)
     if (!blood && !burst) {
       const muzzle = e.gun === 'Duet' ? 1.35 : e.gun === 'Twins' ? 0.83 : 1
       const impact = lamp ? 1.48 : hard ? 1 : 0.72
