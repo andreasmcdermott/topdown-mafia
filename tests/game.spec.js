@@ -396,6 +396,61 @@ test('settings share sound and fullscreen with the title controls and pause menu
   await expect(full).toHaveText('Fullscreen Off')
 })
 
+test('screen shake cycles in Settings and persists across reload and pause', async ({ page }) => {
+  await page.goto('/')
+  const shake = page.getByRole('button', { name: /Screen shake/ })
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(shake).toHaveText('Screen shake Normal')
+  await shake.click()
+  await expect(shake).toHaveText('Screen shake Intense')
+  await page.reload()
+  await page.getByText('Start game').click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(shake).toHaveText('Screen shake Intense')
+  await shake.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(shake).toHaveText('Screen shake Off')
+  await page.keyboard.press('ArrowRight')
+  await expect(shake).toHaveText('Screen shake Low')
+  await page.keyboard.press('ArrowLeft')
+  await expect(shake).toHaveText('Screen shake Off')
+  await expect(page.getByRole('button', { name: /Difficulty/ })).toHaveText('Difficulty Hard')
+})
+
+test('firing moves the rendered scene without changing the aim ray on foot and in River Run', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('Start game')).toBeVisible({ timeout: 15000 })
+  const results = await page.evaluate(async () => {
+    const { Game } = await import('/src/sim.js')
+    const { Crossing, river } = await import('/src/road.js')
+    const { makeView } = await import('/src/gameview.js')
+    const { roadView } = await import('/src/roadview.js')
+    const pointer = { x: 950, y: 460, pad: false }
+    return [new Game(), new Crossing(river, 'Hard')].map((game) => {
+      const settings = { shake: 'Intense' }
+      const view = game.map === river ? roadView(game, settings) : makeView(game, settings)
+      view.resize()
+      view.update(0, 0, pointer)
+      const before = view.aim(pointer.x, pointer.y)
+      const start = view.cam.position.clone()
+      if (game.map === river) game.fire(before.target)
+      else game.fire(game.player, before.yaw, before.target)
+      view.update(0, 0, pointer)
+      const after = view.aim(pointer.x, pointer.y)
+      const kick = start.distanceTo(view.cam.position)
+      settings.shake = 'Off'
+      view.update(0, 0, pointer)
+      return { before, after, kick, drift: start.distanceTo(view.cam.position) }
+    })
+  })
+  for (const { before, after, kick, drift } of results) {
+    expect(kick).toBeGreaterThan(0.2)
+    expect(after).toEqual(before)
+    expect(drift).toBe(0)
+  }
+})
+
 test('difficulty persists across restart, pause and page reload', async ({ page }, info) => {
   await page.goto('/')
   const difficulty = page.getByRole('button', { name: /Difficulty/ })

@@ -164,7 +164,7 @@ class RoadRun extends Run {
     const vx = Math.cos(dir) * gun.speed + a.vx
     const vy = Math.sin(dir) * gun.speed
     this.shots.push({ x, y, vx, vy, player })
-    this.events.push({ type: a.gun, x, y, dir })
+    this.events.push({ type: a.gun, x, y, dir, player })
   }
   damage(car, x, y, dir) {
     const point = local({ x, y }, car)

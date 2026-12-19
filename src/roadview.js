@@ -5,6 +5,7 @@ import { bridge, rider, vehicle, barrier, tollBooth } from './bridge.js'
 import { duckCooldown, getaway, passengerSeat, reloadSeconds, roadCenter } from './road.js'
 import { sound, motor } from './audio.js'
 import { ammoDisplay } from './ammo.js'
+import { cameraShake } from './cameraShake.js'
 
 const $ = (id) => document.getElementById(id)
 const hud = $('marks').getContext('2d')
@@ -177,7 +178,7 @@ function debris(scene) {
   }
 }
 
-export function roadView(game) {
+export function roadView(game, settings = {}) {
   const driving = game.map === getaway
   const scene = new T.Scene()
   const cam = driving
@@ -210,14 +211,15 @@ export function roadView(game) {
   const vec = new T.Vector3(),
     ray = new T.Raycaster(),
     plane = new T.Plane(new T.Vector3(0, 1, 0), -1.6)
-  let shake = 0,
-    duck = 0,
+  const shake = cameraShake(cam, settings)
+  let duck = 0,
     slow = false,
     ending = 0
   function reset(g) {
     game = g
     fx.reset()
-    shake = duck = ending = 0
+    shake.reset()
+    duck = ending = 0
     slow = false
   }
   function resize() {
@@ -236,6 +238,7 @@ export function roadView(game) {
       cam.left = -cam.right
     }
     cam.updateProjectionMatrix()
+    shake.update(0, slow)
   }
   function aim(x, y) {
     if (driving) return {}
@@ -243,8 +246,8 @@ export function roadView(game) {
     ray.ray.intersectPlane(plane, vec)
     return { yaw: Math.atan2(vec.z - game.player.y, vec.x - game.player.x), target: { x: vec.x, y: vec.z } }
   }
-  function pixel({ x, y }, h = 1.6) {
-    vec.set(x, h, y).project(cam)
+  function pixel({ x, y }, h = 1.6, camera = shake.cam) {
+    vec.set(x, h, y).project(camera)
     return [((vec.x + 1) * innerWidth) / 2, ((1 - vec.y) * innerHeight) / 2]
   }
   function line(a, b, color, width) {
@@ -363,7 +366,7 @@ export function roadView(game) {
       for (const s of game.shots)
         line(pixel(s), pixel({ x: s.x - s.vx * 0.029, y: s.y - s.vy * 0.029 }), '#ffdf88', 4)
       const [x, y] = pointer.pad
-        ? pixel({ x: p.x + Math.cos(p.yaw) * 3.1, y: p.y + Math.sin(p.yaw) * 3.1 })
+        ? pixel({ x: p.x + Math.cos(p.yaw) * 3.1, y: p.y + Math.sin(p.yaw) * 3.1 }, 1.6, cam)
         : [pointer.x, pointer.y]
       if (p.reload) {
         hud.beginPath()
@@ -393,9 +396,11 @@ export function roadView(game) {
     for (const e of game.events) {
       sound(e.type, slow, (driving ? e.y : e.x) / 9)
       fx.burst(driving ? { ...e, y: e.y + bend(e.x), speed: game.speed } : e)
-      if (e.type === 'crash') shake = 0.23
-      if (driving && e.type === 'metal') shake = 0.12
-      if (e.type === 'glass' || e.type === 'smash' || e.type === 'playerHit') shake = driving ? 0.28 : 0.095
+      if (e.player) shake.fire(e.type, e.dir)
+      if (e.type === 'crash') shake.impact(0.18)
+      if (driving && e.type === 'metal') shake.impact(0.07)
+      if (e.type === 'glass' || e.type === 'smash' || e.type === 'playerHit')
+        shake.impact(driving ? 0.14 : 0.05)
     }
     game.events.length = 0
     if (game.status !== 'playing') ending += dt
@@ -409,15 +414,13 @@ export function roadView(game) {
     }
     fx.tick(dt, game.speed)
     road(game.distance, game.breaches)
-    const jiggle = shake * (Math.random() - 0.5)
-    shake *= Math.exp(-dt * 9)
     if (driving) {
-      cam.position.set(-11, 15 + jiggle, p.y * 0.49 + jiggle)
+      cam.position.set(-11, 15, p.y * 0.49)
       cam.lookAt(9, 0, p.y * 0.31 + bend(14) * 0.52)
     } else {
       const follow = p.car.y * 0.24
-      cam.position.set(0, 27 + jiggle, 15 + follow)
-      cam.lookAt(0, 0.85, jiggle + follow)
+      cam.position.set(0, 27, 15 + follow)
+      cam.lookAt(0, 0.85, follow)
       duck = T.MathUtils.damp(duck, p.duck || !p.alive ? 1 : 0, 31, dt)
       const reloading = Math.sin((Math.PI * p.reload) / reloadSeconds)
       passenger(
@@ -452,7 +455,7 @@ export function roadView(game) {
         )
       })
     }
-    cam.updateMatrixWorld()
+    shake.update(elapsed, slow)
     lark.group.position.z = p.car.y
     lark.group.rotation.set(driving ? -game.lateral * 0.007 : p.car.roll, -p.car.heading, 0, 'YZX')
     lark.damage(p.car)
@@ -494,5 +497,5 @@ export function roadView(game) {
     })
     marks(pointer)
   }
-  return { scene, cam, reset, resize, aim, update }
+  return { scene, cam: shake.cam, reset, resize, aim, update }
 }

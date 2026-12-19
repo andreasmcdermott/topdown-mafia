@@ -7,6 +7,7 @@ import { hotel } from './hotel.js'
 import { effects } from './effects.js'
 import { casings } from './casings.js'
 import { ammoDisplay } from './ammo.js'
+import { cameraShake } from './cameraShake.js'
 import { sound } from './audio.js'
 import { dist, padAimDistance, usable, weapons, STUN_SECONDS, THROW_SECONDS, DODGE_COOLDOWN } from './sim.js'
 import { combatHeight } from './level.js'
@@ -30,6 +31,7 @@ const lines = ['There he is!', 'Get him!', 'Light him up!', 'I see him!']
 export function makeView(game, settings) {
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-10, 10, 7, -7, 0.1, 88)
+  const shake = cameraShake(cam, settings)
   const { bounds, roomAt, rooms, walls } = game.map
   const partitions = walls()
   let ragdolls, looseView, lamps
@@ -42,7 +44,6 @@ export function makeView(game, settings) {
   let w,
     h,
     zoom,
-    shake = 0,
     step = 0,
     stamp = '',
     slow = false
@@ -88,7 +89,7 @@ export function makeView(game, settings) {
     callout = null
     quiet = 0
     spoke.clear()
-    shake = 0
+    shake.reset()
     mapOpacity = 1
     step = 0
     slow = false
@@ -140,33 +141,27 @@ export function makeView(game, settings) {
     camera(0)
   }
   function camera(dt) {
-    const p = game.player,
-      s = shake
+    const p = game.player
     const bias = Math.min(1, zoom * 0.065)
     focus.x = T.MathUtils.damp(focus.x, p.x + Math.cos(p.yaw) * bias, 4, dt)
     focus.y = T.MathUtils.damp(focus.y, p.y + Math.sin(p.yaw) * bias, 4, dt)
-    const x =
-      T.MathUtils.clamp(
-        focus.x,
-        bounds.left + Math.min(8.35, cam.right * 0.848),
-        bounds.right - Math.min(8.35, cam.right * 0.848),
-      ) +
-      (Math.random() - 0.5) * s
-    const y =
-      T.MathUtils.clamp(
-        focus.y,
-        bounds.top + Math.min(6.1, zoom * 0.46),
-        bounds.bottom - Math.min(6.1, zoom * 0.46),
-      ) +
-      (Math.random() - 0.5) * s
+    const x = T.MathUtils.clamp(
+      focus.x,
+      bounds.left + Math.min(8.35, cam.right * 0.848),
+      bounds.right - Math.min(8.35, cam.right * 0.848),
+    )
+    const y = T.MathUtils.clamp(
+      focus.y,
+      bounds.top + Math.min(6.1, zoom * 0.46),
+      bounds.bottom - Math.min(6.1, zoom * 0.46),
+    )
     cam.position.set(x, Math.sin(tilt) * 34 + 0.35, y + Math.cos(tilt) * 34)
     cam.lookAt(x, 0.35, y)
     level.focusShadows(cam, x, y)
-    cam.updateMatrixWorld()
-    shake *= Math.exp(-dt * 19)
+    shake.update(dt, slow)
   }
-  function pixel(p, height = 0.01) {
-    p3.set(p.x, height, p.y).project(cam)
+  function pixel(p, height = 0.01, camera = shake.cam) {
+    p3.set(p.x, height, p.y).project(camera)
     return [((p3.x + 1) * w) / 2, ((1 - p3.y) * h) / 2]
   }
   function aim(x, y) {
@@ -393,6 +388,7 @@ export function makeView(game, settings) {
       ? pixel(
           { x: p.x + Math.cos(p.yaw) * padAimDistance, y: p.y + Math.sin(p.yaw) * padAimDistance },
           combatHeight,
+          cam,
         )
       : [pointer.x, pointer.y]
     const c = game.slow ? '#8afdfb' : '#fff6d9'
@@ -460,11 +456,14 @@ export function makeView(game, settings) {
       if (e.type !== 'lamp') sound(cue, slow, (e.x - p.x) / 11, vol, e)
       if (['blood', 'fire', 'smash', 'impact', 'lamp'].includes(e.type)) fx.spawn(e, game)
       if (e.type === 'fire') {
-        shake = Math.max(shake, e.id ? 0.032 : 0.115)
-        if (e.id) alerts.push({ ...e, age: 0 })
+        if (e.id === 0) shake.fire(e.gun, e.yaw)
+        else {
+          shake.impact(0.022 * vol)
+          alerts.push({ ...e, age: 0 })
+        }
       }
       if (e.type === 'blood') {
-        shake = 0.22
+        shake.impact(e.id === 0 ? 0.15 : 0.095 * vol)
         ragdolls.add(actors[e.id], game.actors[e.id], e)
       }
       if (e.type === 'smash') {
@@ -521,5 +520,5 @@ export function makeView(game, settings) {
   }
   reset(game)
   resize()
-  return { scene, cam, update, aim, reset, resize }
+  return { scene, cam: shake.cam, update, aim, reset, resize }
 }

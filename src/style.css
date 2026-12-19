@@ -693,14 +693,15 @@ progress::-moz-progress-bar { background: currentColor; }
 .difficulty span {
   color: var(--gold);
 }
-.difficulty span::after {
+.difficulty span::after,
+#shake-level::after {
   content: ' ›';
 }
 #settings .difficulty {
   border-bottom: 0;
   padding-bottom: 4px;
 }
-@media (max-height: 760px) {
+@media (max-height: 820px) {
   #settings { margin: 14px auto; }
   #settings label, #settings button { padding-block: 8px; }
   #settings p { margin: 14px auto; }

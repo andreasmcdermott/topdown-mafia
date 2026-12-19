@@ -10,6 +10,7 @@ import { freight } from './freight.js'
 import { Crossing, Escape, river, getaway } from './road.js'
 import { roadView } from './roadview.js'
 import { makeView } from './gameview.js'
+import { shakeLevels } from './cameraShake.js'
 import { enableAudio, motor, sound, setMix, setVolumes, nextTrack } from './audio.js'
 
 const paths = import.meta.glob('../models/*.glb', {
@@ -22,10 +23,11 @@ const cursor = menuCursor($('menu-cursor'), $('overlay'))
 const maps = [marlowe, river, freight, getaway]
 const views = new Map()
 const difficultyNames = Object.keys(difficulties)
-const settings = { sound: true, music: 60, effects: 100, callouts: true, difficulty: 'Hard' }
+const settings = { sound: true, music: 60, effects: 100, callouts: true, difficulty: 'Hard', shake: 'Normal' }
 try {
   const saved = JSON.parse(localStorage.getItem('marlowe.settings'))
   if (difficultyNames.includes(saved?.difficulty)) settings.difficulty = saved.difficulty
+  if (shakeLevels.includes(saved?.shake)) settings.shake = saved.shake
   for (const name of ['sound', 'callouts'])
     if (typeof saved?.[name] === 'boolean') settings[name] = saved[name]
   for (const name of ['music', 'effects'])
@@ -53,6 +55,7 @@ function reflectSettings(map = marlowe) {
   }
   const level = difficulties[settings.difficulty]
   for (const label of document.querySelectorAll('.difficulty span')) label.textContent = settings.difficulty
+  $('shake-level').textContent = settings.shake
   $('manual-time').textContent = 'Bullet time · ' + level.bulletTime + '\u00a0s'
   $('difficulty-detail').textContent =
     map === getaway
@@ -115,15 +118,17 @@ function options() {
     return Array.from(document.querySelectorAll('#settings input, #settings button, #options button'))
   return Array.from($('options').querySelectorAll('button'))
 }
-function changeDifficulty(direction) {
-  const index = difficultyNames.indexOf(settings.difficulty)
-  settings.difficulty = difficultyNames[(index + direction + difficultyNames.length) % difficultyNames.length]
-  game.setDifficulty(settings.difficulty)
+function cycleSetting(name, direction) {
+  const values = name === 'difficulty' ? difficultyNames : shakeLevels
+  const index = values.indexOf(settings[name])
+  settings[name] = values[(index + direction + values.length) % values.length]
+  if (name === 'difficulty') game.setDifficulty(settings.difficulty)
   reflectSettings(game.map)
 }
 function adjustLevel(direction) {
   const item = options()[select]
-  if (item?.dataset.action === 'difficulty') return changeDifficulty(direction)
+  const name = item?.dataset.action
+  if (name === 'difficulty' || name === 'shake') return cycleSetting(name, direction)
   if (item?.type !== 'range') return
   item.stepUp(direction)
   item.dispatchEvent(new Event('input', { bubbles: true }))
@@ -275,7 +280,7 @@ function start(map = game.map) {
   view = views.get(map)
   if (view) view.reset(game)
   else {
-    view = road ? roadView(game) : makeView(game, settings)
+    view = road ? roadView(game, settings) : makeView(game, settings)
     views.set(map, view)
   }
   document.title = 'Gilt & Lead • ' + map.name
@@ -297,7 +302,7 @@ function start(map = game.map) {
 function action(cmd) {
   if (phase === 'loading') return
   enableAudio()
-  if (cmd === 'difficulty') changeDifficulty(1)
+  if (cmd === 'difficulty' || cmd === 'shake') cycleSetting(cmd, 1)
   if (cmd === 'nextTrack') nextTrack()
   if (cmd === 'callouts') {
     settings.callouts = !settings.callouts
