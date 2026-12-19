@@ -58,6 +58,33 @@ test('offline level picker, mode-specific help, retry and switching back to the 
   expect(errors).toEqual([])
 })
 
+test('victories advance in picker order and finish with a return to the menu', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('Start game')).toBeVisible({ timeout: 15000 })
+  // Complete each encounter on its first tick to exercise the real results and transition flow.
+  await page.evaluate(async () => {
+    const { Game } = await import('/src/sim.js')
+    const { Crossing, Escape } = await import('/src/road.js')
+    for (const type of [Game, Crossing, Escape]) {
+      type.prototype.tick = function () { this.status = 'won' }
+    }
+  })
+  await page.getByText('Start game').click()
+  const choices = page.locator('#options button:visible')
+  for (const chapter of ['The Marlowe', 'River Run', 'Freight Terminal']) {
+    await expect(choices).toHaveText(['Next level', 'Replay', 'Main menu'], { timeout: 10000 })
+    await expect(page.locator('#chapter span')).toHaveText(chapter)
+    await expect(choices.first()).toHaveClass('primary')
+    await expect(choices.nth(1)).toHaveClass('secondary')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#overlay')).toBeHidden()
+  }
+  await expect(choices).toHaveText(['Main menu', 'Replay'], { timeout: 10000 })
+  await expect(page.locator('#chapter span')).toHaveText('The Getaway')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Choose level' })).toBeVisible()
+})
+
 test('gamepad navigates all four levels, ducks, fires and drives', async ({ page }) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))

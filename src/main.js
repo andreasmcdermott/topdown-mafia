@@ -10,7 +10,7 @@ import { freight } from './freight.js'
 import { Crossing, Escape, river, getaway } from './road.js'
 import { roadView } from './roadview.js'
 import { makeView } from './gameview.js'
-import { enableAudio, motor, toggleSound, sound, setMix, setVolumes, nextTrack } from './audio.js'
+import { enableAudio, motor, sound, setMix, setVolumes, nextTrack } from './audio.js'
 
 const paths = import.meta.glob('../models/*.glb', {
   query: '?url',
@@ -22,16 +22,30 @@ const cursor = menuCursor($('menu-cursor'), $('overlay'))
 const maps = [marlowe, river, freight, getaway]
 const views = new Map()
 const difficultyNames = Object.keys(difficulties)
-const settings = { music: 60, effects: 100, callouts: true, difficulty: 'Hard' }
+const settings = { sound: true, music: 60, effects: 100, callouts: true, difficulty: 'Hard' }
 try {
   const saved = JSON.parse(localStorage.getItem('marlowe.settings'))
   if (difficultyNames.includes(saved?.difficulty)) settings.difficulty = saved.difficulty
-  if (typeof saved?.callouts === 'boolean') settings.callouts = saved.callouts
+  for (const name of ['sound', 'callouts'])
+    if (typeof saved?.[name] === 'boolean') settings[name] = saved[name]
   for (const name of ['music', 'effects'])
     if (Number.isFinite(saved?.[name])) settings[name] = Math.max(0, Math.min(100, saved[name]))
 } catch {
   /* Offline files can have storage disabled. */
 }
+function reflectToggle(action, on) {
+  for (const button of document.querySelectorAll(`button[data-action="${action}"]`)) {
+    button.setAttribute('aria-pressed', on)
+    const label = button.querySelector('span')
+    if (label) label.textContent = on ? 'On' : 'Off'
+  }
+}
+function reflectFullscreen() {
+  reflectToggle('full', !!document.fullscreenElement)
+}
+document.addEventListener('fullscreenchange', reflectFullscreen)
+reflectFullscreen()
+
 function reflectSettings(map = marlowe) {
   for (const name of ['music', 'effects']) {
     $(name).value = settings[name]
@@ -51,10 +65,9 @@ function reflectSettings(map = marlowe) {
       : map === river
         ? level.bulletTime + ' s bullet time · Gunmen aim for ' + river.aimSeconds[settings.difficulty] + ' s'
         : level.bulletTime + ' s bullet time · Guards aim for ' + level.Orchestra + '–' + level.Duet + ' s'
-  const button = $('settings').querySelector('[data-action="callouts"]')
-  button.setAttribute('aria-pressed', settings.callouts)
-  button.querySelector('span').textContent = settings.callouts ? 'On' : 'Off'
-  setVolumes(settings.music, settings.effects)
+  reflectToggle('callouts', settings.callouts)
+  reflectToggle('audio', settings.sound)
+  setVolumes(settings)
   try {
     localStorage.setItem('marlowe.settings', JSON.stringify(settings))
   } catch {}
@@ -177,6 +190,7 @@ function show(mode) {
     $('levels').hidden = mode !== 'levels'
     if (mode === 'how') guide(game.map)
     const count = game.enemies.filter((e) => !e.alive).length
+    const next = maps[maps.indexOf(game.map) + 1]
     const [name, choices] = {
       levels: ['Choose level', [['back', 'Back']]],
       pause: [
@@ -194,11 +208,9 @@ function show(mode) {
       how: ['How to play', [['back', 'Back']]],
       won: [
         drive ? 'Escaped' : chase ? 'Across the river' : 'All clear',
-        [
-          ['again', 'Play again'],
-          ['levels', 'Choose level'],
-          ['menu', 'Main menu'],
-        ],
+        next
+          ? [[next.id, 'Next level'], ['again', 'Replay'], ['menu', 'Main menu']]
+          : [['menu', 'Main menu'], ['again', 'Replay']],
       ],
       dead: [
         drive
@@ -292,16 +304,17 @@ function action(cmd) {
     reflectSettings(game.map)
   }
   if (cmd === 'audio') {
-    $('audio').classList.toggle('mute', toggleSound())
+    settings.sound = !settings.sound
+    reflectSettings(game.map)
     return
   }
   sound('ui')
   if (cmd === 'full') {
-    if (document.fullscreenElement) document.exitFullscreen()
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
     else document.documentElement.requestFullscreen?.().catch(() => {})
   }
   const chosen = maps.find((map) => map.id === cmd)
-  if (phase === 'levels' && chosen) return start(chosen)
+  if ((phase === 'levels' || phase === 'won') && chosen) return start(chosen)
   if (cmd === 'play' || cmd === 'again') start()
   else if (cmd === 'pause' && phase === 'play') show('pause')
   else if (cmd === 'resume') {

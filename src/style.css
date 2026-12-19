@@ -265,7 +265,7 @@ h1 b:last-child {
 .slash {
   display: none;
 }
-button.mute .slash {
+#audio[aria-pressed="false"] .slash {
   display: block;
 }
 #overlay {
@@ -699,6 +699,11 @@ progress::-moz-progress-bar { background: currentColor; }
 #settings .difficulty {
   border-bottom: 0;
   padding-bottom: 4px;
+}
+@media (max-height: 760px) {
+  #settings { margin: 14px auto; }
+  #settings label, #settings button { padding-block: 8px; }
+  #settings p { margin: 14px auto; }
 }
 #difficulty-detail {
   display: block;

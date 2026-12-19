@@ -6,7 +6,7 @@ A first set of original game miniatures set in the fictional American port of Po
 
 ## Play Gilt & Lead
 
-[Play in your browser](https://gilt-and-lead.amcdrmtt.workers.dev/) or use the offline build below. **Start game** opens The Marlowe by default. **Choose level** lets you jump straight into any encounter from the title, pause or results screen. [See the four levels and controls](LEVELS.md).
+[Play in your browser](https://gilt-and-lead.amcdrmtt.workers.dev/) or use the offline build below. **Start game** opens The Marlowe by default. **Choose level** jumps to any encounter from the main menu, pause menu or defeat screen. After a win, select **Next level** to continue or **Replay** to try again. [See the four levels and controls](LEVELS.md).
 
 | Level | Objective | Controls |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Mouse play captures the cursor inside the game, including in windowed mode. **P*
 
 Open **How to play** from either menu or press **H** during play. The guide pauses the game. Press **H** again to return.
 
-The sliders icon on the title screen and **Settings** on the pause menu control difficulty, music, effects and guard callouts. Use the mouse or select a row and adjust it with the left and right arrow keys or D-pad. The speaker icon mutes all sound. Settings are remembered when browser storage is available.
+Open **Settings** from the title screen or pause menu to toggle sound, fullscreen and guard callouts or adjust difficulty, music and effects. Use the mouse, arrow keys or D-pad. The title screen also has shortcuts for sound and fullscreen. Muting keeps both volume levels intact. The browser remembers your preferences when storage is available. Fullscreen follows the current browser session.
 
 Press a pad button while the game tab is active so the browser exposes the controller. Standard mapping is assumed. If the browser blocks audio until interaction, click the page. If controls disconnect during a round the game pauses.
 

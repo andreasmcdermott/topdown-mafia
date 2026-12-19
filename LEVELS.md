@@ -1,6 +1,6 @@
 # Port Mercy playtest
 
-Select **Choose level** on the title, pause or results screen. Selecting a chapter starts it immediately. Retry resets the current chapter. Returning to the title keeps it selected until the page reloads. The four encounters are independent.
+Select **Choose level** from the main menu, pause menu or defeat screen to start any chapter immediately. After a win, **Next level** starts the next chapter in order and **Replay** restarts the one you just finished. After The Getaway, you can return to the main menu or replay the drive. Returning to the title keeps the current chapter selected until the page reloads.
 
 ## 01 · The Marlowe
 

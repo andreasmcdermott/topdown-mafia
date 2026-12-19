@@ -354,6 +354,48 @@ test('offline audio plays recorded shots and rotates through the playlist with i
 })
 
 
+test('settings share sound and fullscreen with the title controls and pause menu', async ({ page }) => {
+  // Headless Chrome may deny fullscreen. Drive the browser's change event for both exit paths.
+  await page.addInitScript(() => {
+    let current = null
+    Object.defineProperty(document, 'fullscreenElement', { get: () => current })
+    const change = async (element) => {
+      current = element
+      document.dispatchEvent(new Event('fullscreenchange'))
+    }
+    Element.prototype.requestFullscreen = function () { return change(this) }
+    document.exitFullscreen = () => change(null)
+  })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/')
+  const sound = page.locator('#settings [data-action=audio]')
+  const full = page.locator('#settings [data-action=full]')
+  await page.locator('#audio').click()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(sound).toHaveText('Sound Off')
+  await expect(page.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 })
+  await full.click()
+  await expect(full).toHaveText('Fullscreen On')
+  await expect(page.locator('#full')).toHaveAttribute('aria-pressed', 'true')
+  await page.evaluate(() => document.exitFullscreen())
+  await expect(full).toHaveText('Fullscreen Off')
+  await page.reload()
+  await expect(page.locator('#audio .slash')).toBeVisible()
+  await page.getByText('Start game').click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(sound).toHaveText('Sound Off')
+  await sound.click()
+  await expect(sound).toHaveText('Sound On')
+  await expect(page.locator('#audio')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#music')).toHaveValue('60')
+  await expect(page.locator('#effects')).toHaveValue('100')
+  await full.click()
+  await expect(full).toHaveText('Fullscreen On')
+  await full.click()
+  await expect(full).toHaveText('Fullscreen Off')
+})
+
 test('difficulty persists across restart, pause and page reload', async ({ page }, info) => {
   await page.goto('/')
   const difficulty = page.getByRole('button', { name: /Difficulty/ })
@@ -397,7 +439,8 @@ test('results show a miss and a hit, then clear the stats for a fresh game', asy
   await expect(page.locator('#shot-count')).toHaveText('1 / 2')
   await expect(page.locator('#accuracy')).toHaveText('50%')
   await page.screenshot({ path: info.outputPath('results.jpg'), quality: 92 })
-  await page.getByRole('button', { name: 'Play again' }).click()
+  await page.getByRole('button', { name: 'Replay' }).click()
+  await expect(page.locator('#room')).toHaveText('Lobby')
   await page.keyboard.press('Escape')
   await expect(page.locator('#accuracy')).toHaveText('—')
 })

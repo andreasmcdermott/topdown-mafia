@@ -39,9 +39,10 @@ export function setMix(phase, slow = false) {
   slowMix = slow
   mix()
 }
-export function setVolumes(musicValue, effectsValue) {
-  musicLevel = musicValue / 100
-  effectsLevel = effectsValue / 100
+export function setVolumes({ music, effects, sound }) {
+  musicLevel = music / 100
+  effectsLevel = effects / 100
+  muted = !sound
   mix()
 }
 async function decode(path, url) {
@@ -85,11 +86,6 @@ export function enableAudio() {
   }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {})
   if (music.paused) music.play().catch(() => {})
-}
-export function toggleSound() {
-  muted = !muted
-  mix()
-  return muted
 }
 const last = new Map()
 function sample(name, count, rate, pan, volume, pitched = false) {
