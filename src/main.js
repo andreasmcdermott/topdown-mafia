@@ -9,6 +9,8 @@ import { marlowe } from './level.js'
 import { freight } from './freight.js'
 import { Crossing, Escape, river, getaway } from './road.js'
 import { roadView } from './roadview.js'
+import { city, CityDrive } from './city.js'
+import { cityView } from './cityView.js'
 import { makeView } from './gameview.js'
 import { shakeLevels } from './cameraShake.js'
 import { advanceDeath, deathSlowEnd, deathDuration } from './death.js'
@@ -22,6 +24,8 @@ const paths = import.meta.glob('../models/*.glb', {
 const $ = (id) => document.getElementById(id)
 const cursor = menuCursor($('menu-cursor'), $('overlay'))
 const maps = [marlowe, river, freight, getaway]
+// Keep the city independent of the four standalone chapters.
+let driveSession, cityJob
 const views = new Map()
 const difficultyNames = Object.keys(difficulties)
 const settings = { sound: true, music: 60, effects: 100, callouts: true, difficulty: 'Hard', shake: 'Normal' }
@@ -59,16 +63,21 @@ function reflectSettings(map = marlowe) {
   $('shake-level').textContent = settings.shake
   $('manual-time').textContent = 'Bullet time · ' + level.bulletTime + '\u00a0s'
   $('difficulty-detail').textContent =
-    map === getaway
-      ? getaway.limits[settings.difficulty] +
-        ' seconds · Ram ' +
-        getaway.targets[settings.difficulty] +
-        ' of ' +
-        getaway.rivals.length +
-        ' rivals off the bridge'
-      : map === river
-        ? level.bulletTime + ' s bullet time · Gunmen aim for ' + river.aimSeconds[settings.difficulty] + ' s'
-        : level.bulletTime + ' s bullet time · Guards aim for ' + level.Orchestra + '–' + level.Duet + ' s'
+    map === city
+      ? 'Difficulty applies to the jobs you enter.'
+      : map === getaway
+        ? getaway.limits[settings.difficulty] +
+          ' seconds · Ram ' +
+          getaway.targets[settings.difficulty] +
+          ' of ' +
+          getaway.rivals.length +
+          ' rivals off the bridge'
+        : map === river
+          ? level.bulletTime +
+            ' s bullet time · Gunmen aim for ' +
+            river.aimSeconds[settings.difficulty] +
+            ' s'
+          : level.bulletTime + ' s bullet time · Guards aim for ' + level.Orchestra + '–' + level.Duet + ' s'
   reflectToggle('callouts', settings.callouts)
   reflectToggle('audio', settings.sound)
   setVolumes(settings)
@@ -123,7 +132,7 @@ function cycleSetting(name, direction) {
   const values = name === 'difficulty' ? difficultyNames : shakeLevels
   const index = values.indexOf(settings[name])
   settings[name] = values[(index + direction + values.length) % values.length]
-  if (name === 'difficulty') game.setDifficulty(settings.difficulty)
+  if (name === 'difficulty' && game.map !== city) game.setDifficulty(settings.difficulty)
   reflectSettings(game.map)
 }
 function adjustLevel(direction) {
@@ -142,31 +151,48 @@ function highlight(next) {
 }
 function guide(map) {
   const drive = map === getaway
-  const road = drive || map === river
+  const road = drive || map === river || map === city
   $('foot-controls').hidden = road
   $('road-controls').hidden = !road
   $('manual').querySelector('p').hidden = road
   $('mission').textContent = map === freight ? 'Clear Pier 7.' : 'Clear the Marlowe.'
-  $('manual').querySelector('p:last-child').textContent = drive
-    ? 'Ram gold-striped cars before the red bar fills. Their Tommy guns can wreck the Lark. Avoid green traffic and beat the clock.'
-    : road
-      ? 'Duck when the ring turns red. Three marks mean a Tommy-gun burst. Traffic blocks shots. Reload while ducking or let both pistols reload automatically when empty.'
-      : 'Walk into doors or shoot them open. Gunfire carries through open doors to the next room. Vault low cover and flank guards while they reload.'
+  $('manual').querySelector('p:last-child').textContent =
+    map === city
+      ? 'Follow the gold route or drive to any marked job. Wins reveal new leads. Ram the striped car into a wall or outrun it. City progress lasts until you reload this page.'
+      : drive
+        ? 'Ram gold-striped cars before the red bar fills. Their Tommy guns can wreck the Lark. Avoid green traffic and beat the clock.'
+        : road
+          ? 'Duck when the ring turns red. Three marks mean a Tommy-gun burst. Traffic blocks shots. Reload while ducking or let both pistols reload automatically when empty.'
+          : 'Walk into doors or shoot them open. Gunfire carries through open doors to the next room. Vault low cover and flank guards while they reload.'
   if (!road) return
-  const rows = drive
-    ? [
-        ['Steer', 'A / D', 'Left stick'],
-        ['Accelerate', 'W', 'RT / R2'],
-        ['Brake', 'S', 'LT / L2'],
-      ]
-    : [
-        ['Aim', 'Mouse', 'Right stick'],
-        ['Fire', 'Left click', 'RT / R2'],
-        ['Reload', 'Right click', 'RB / R1'],
-        ['Duck', 'Space', 'A / Cross'],
-        [$('manual-time').textContent, 'Hold Shift', 'Hold LT / L2'],
-      ]
-  rows.push(['Pause', 'P / Esc', 'Start'], ['Restart', 'Backspace', 'Y / Triangle'])
+  const rows =
+    map === city
+      ? [
+          ['Steer', 'A / D', 'Left stick'],
+          ['Accelerate', 'W', 'RT / R2'],
+          ['Brake / reverse', 'S', 'LT / L2'],
+          ['Handbrake', 'Space', 'A / Cross'],
+          ['Change job', 'Tab', 'RB / R1'],
+          ['Hold for map', 'M', 'View / Share'],
+          ['Enter job', 'E', 'X / Square'],
+        ]
+      : drive
+        ? [
+            ['Steer', 'A / D', 'Left stick'],
+            ['Accelerate', 'W', 'RT / R2'],
+            ['Brake', 'S', 'LT / L2'],
+          ]
+        : [
+            ['Aim', 'Mouse', 'Right stick'],
+            ['Fire', 'Left click', 'RT / R2'],
+            ['Reload', 'Right click', 'RB / R1'],
+            ['Duck', 'Space', 'A / Cross'],
+            [$('manual-time').textContent, 'Hold Shift', 'Hold LT / L2'],
+          ]
+  rows.push(
+    ['Pause', 'P / Esc', 'Start'],
+    [map === city ? 'Recover car' : 'Restart', 'Backspace', 'Y / Triangle'],
+  )
   $('road-controls').innerHTML = rows.map((row) => '<tr><td>' + row.join('</td><td>') + '</td></tr>').join('')
 }
 function show(mode) {
@@ -191,14 +217,14 @@ function show(mode) {
   if (live && !pointer.pad) captureMouse()
   const drive = game.map === getaway
   const chase = game.map === river
-  if (!live) motor(null)
+  const inCity = game.map === city
+  if (!live || !(drive || chase || inCity)) motor(null)
   $('home').querySelector('[data-action="play"] span').textContent =
-    game.map === marlowe ? 'Start game' : 'Play ' + game.map.name
+    game.map === marlowe || inCity ? 'Start game' : 'Play ' + game.map.name
   if (!playing && !home) {
     $('chapter').querySelector('span').textContent = mode === 'levels' ? 'Port Mercy  ·  1929' : game.map.name
     $('levels').hidden = mode !== 'levels'
-    if (mode === 'how') guide(game.map)
-    const count = game.enemies.filter((e) => !e.alive).length
+    if (mode === 'how') guide(inCity && back === 'menu' ? marlowe : game.map)
     const next = maps[maps.indexOf(game.map) + 1]
     const [name, choices] = {
       levels: ['Choose level', [['back', 'Back']]],
@@ -208,7 +234,8 @@ function show(mode) {
           ['resume', 'Resume'],
           ['how', 'How to play'],
           ['settings', 'Settings'],
-          ['again', 'Restart'],
+          ['again', inCity ? 'Recover car' : 'Restart'],
+          ...(cityJob ? [['city', 'Return to city']] : []),
           ['levels', 'Choose level'],
           ['menu', 'Main menu'],
         ],
@@ -217,9 +244,22 @@ function show(mode) {
       how: ['How to play', [['back', 'Back']]],
       won: [
         drive ? 'Escaped' : chase ? 'Across the river' : 'All clear',
-        next
-          ? [[next.id, 'Next level'], ['again', 'Replay'], ['menu', 'Main menu']]
-          : [['menu', 'Main menu'], ['again', 'Replay']],
+        cityJob
+          ? [
+              ['city', 'Return to city'],
+              ['again', 'Replay'],
+              ['menu', 'Main menu'],
+            ]
+          : next
+            ? [
+                [next.id, 'Next level'],
+                ['again', 'Replay'],
+                ['menu', 'Main menu'],
+              ]
+            : [
+                ['menu', 'Main menu'],
+                ['again', 'Replay'],
+              ],
       ],
       dead: [
         drive
@@ -233,25 +273,28 @@ function show(mode) {
             : 'Shot down',
         [
           ['again', 'Retry'],
-          ['levels', 'Choose level'],
+          cityJob ? ['city', 'Return to city'] : ['levels', 'Choose level'],
           ['menu', 'Main menu'],
         ],
       ],
     }[mode]
     $('headline').textContent = name
-    $('results').hidden = !['pause', 'dead', 'won'].includes(mode)
-    const headings = $('results').querySelectorAll('dt')
-    headings[0].textContent = drive ? 'Distance' : chase ? 'Gunmen down' : 'Guards down'
-    headings[2].textContent = drive ? 'Crashes' : 'Hits / shots'
-    headings[3].textContent = drive ? 'Rivals out' : 'Accuracy'
-    $('score').textContent = drive ? Math.floor(game.distance) + ' m' : count + ' / ' + game.enemies.length
-    $('elapsed').textContent = (drive ? game.time : elapsed).toFixed(1) + ' s'
-    $('shot-count').textContent = drive ? game.crashes : game.hits + ' / ' + game.fired
-    $('accuracy').textContent = drive
-      ? game.rivalScore
-      : game.fired
-        ? Math.round((100 * game.hits) / game.fired) + '%'
-        : '—'
+    $('results').hidden = inCity || !['pause', 'dead', 'won'].includes(mode)
+    if (!$('results').hidden) {
+      const count = game.enemies.filter((e) => !e.alive).length
+      const headings = $('results').querySelectorAll('dt')
+      headings[0].textContent = drive ? 'Distance' : chase ? 'Gunmen down' : 'Guards down'
+      headings[2].textContent = drive ? 'Crashes' : 'Hits / shots'
+      headings[3].textContent = drive ? 'Rivals out' : 'Accuracy'
+      $('score').textContent = drive ? Math.floor(game.distance) + ' m' : count + ' / ' + game.enemies.length
+      $('elapsed').textContent = (drive ? game.time : elapsed).toFixed(1) + ' s'
+      $('shot-count').textContent = drive ? game.crashes : game.hits + ' / ' + game.fired
+      $('accuracy').textContent = drive
+        ? game.rivalScore
+        : game.fired
+          ? Math.round((100 * game.hits) / game.fired) + '%'
+          : '—'
+    }
     $('settings').hidden = mode !== 'settings'
     $('manual').hidden = mode !== 'how'
     $('options').innerHTML = choices
@@ -267,33 +310,40 @@ function show(mode) {
       )
       .join('')
   }
-  if (pointer.pad || mode === 'levels') highlight(mode === 'levels' ? maps.indexOf(game.map) : 0)
+  if (pointer.pad || mode === 'levels') highlight(mode === 'levels' ? Math.max(0, maps.indexOf(game.map)) : 0)
   if (!playing && mouseLocked() && !pointer.pad) {
     $('overlay').scrollTop = 0
     cursor.show(fromGame ? options()[0] : null)
   }
 }
-function start(map = game.map) {
+function start(map = game.map, job = null) {
+  cityJob = job
+  const inCity = map === city
   const drive = map === getaway
   const road = drive || map === river
-  game = drive
-    ? new Escape(map, settings.difficulty)
-    : road
-      ? new Crossing(map, settings.difficulty)
-      : new Game(1929, settings.difficulty, map)
+  game = inCity
+    ? (driveSession ??= new CityDrive())
+    : drive
+      ? new Escape(map, settings.difficulty)
+      : road
+        ? new Crossing(map, settings.difficulty)
+        : new Game(1929, settings.difficulty, map)
+  if (inCity) game.park()
+  $('tally').removeAttribute('aria-label')
   view = views.get(map)
   if (view) view.reset(game)
   else {
-    view = road ? roadView(game, settings) : makeView(game, settings)
+    view = inCity ? cityView(game, settings) : road ? roadView(game, settings) : makeView(game, settings)
     views.set(map, view)
   }
   document.title = 'Gilt & Lead • ' + map.name
   $('timer').hidden = !drive
   $('integrity').hidden = !drive
   $('ram-goal').hidden = !drive
-  $('abilities').hidden = drive
-  $('ammo').hidden = drive
-  document.querySelector('.objective svg').style.display = road ? 'none' : ''
+  $('city-hint').hidden = !inCity
+  $('abilities').hidden = drive || inCity
+  $('ammo').hidden = drive || inCity
+  document.querySelector('.objective svg').style.display = road || inCity ? 'none' : ''
   $('recovery').setAttribute('aria-label', map === river ? 'Duck readiness' : 'Dodge readiness')
   reflectSettings(game.map)
   elapsed = 0
@@ -324,8 +374,12 @@ function action(cmd) {
   }
   const chosen = maps.find((map) => map.id === cmd)
   if ((phase === 'levels' || phase === 'won') && chosen) return start(chosen)
-  if (cmd === 'play' || cmd === 'again') start()
-  else if (cmd === 'pause' && phase === 'play') show('pause')
+  if (cmd === 'city') return start(city)
+  if (cmd === 'play') start(game.map === city ? marlowe : game.map)
+  else if (cmd === 'again') {
+    if (game.map === city) game.recover()
+    start(game.map, cityJob)
+  } else if (cmd === 'pause' && phase === 'play') show('pause')
   else if (cmd === 'resume') {
     show('play')
     blockFire = true
@@ -335,7 +389,10 @@ function action(cmd) {
   } else if (cmd === 'back') {
     if (back === 'play') blockFire = true
     show(back)
-  } else if (cmd === 'menu') show('menu')
+  } else if (cmd === 'menu') {
+    cityJob = null
+    show('menu')
+  }
 }
 function cancel() {
   if (phase === 'how' || phase === 'settings' || phase === 'levels') action('back')
@@ -467,6 +524,7 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (k === 'Tab') {
+    if (phase === 'play' && game.map === city) game.cycle()
     if (phase === 'play') e.preventDefault()
     return
   }
@@ -497,7 +555,7 @@ window.addEventListener('keydown', (e) => {
   if (phase === 'play') {
     if (k === 'KeyE') pick = true
     keys.add(k)
-    if (k === 'Space') queueDodge(movement())
+    if (k === 'Space' && game.map !== city) queueDodge(movement())
     else if (
       !dodgeDirection &&
       performance.now() < dodgeUntil &&
@@ -550,9 +608,12 @@ function readInput() {
   if (edge(9) || edge(1)) cancel()
   else if (edge(3) && ['play', 'ending', 'dead'].includes(phase)) action('again')
   else if (phase === 'play') {
-    if (edge(0)) queueDodge(movement(x, y))
+    if (edge(0) && game.map !== city) queueDodge(movement(x, y))
     if (edge(2)) pick = true
-    if (edge(5)) secondary = true
+    if (edge(5)) {
+      if (game.map === city) game.cycle()
+      else secondary = true
+    }
   } else if (phase !== 'ending') {
     if (['menu', 'settings'].includes(phase) && (edge(14) || edge(15))) adjustLevel(edge(14) ? -1 : 1)
     if (edge(12) || (changed && notch === -1)) highlight(select - 1)
@@ -560,8 +621,10 @@ function readInput() {
     if (edge(0)) options()[select]?.click()
   }
   prevButtons = buttons
+  if (game.map === city) game.bigMap = phase === 'play' && (keys.has('KeyM') || !!buttons[8])
   return {
     ...movement(x, y),
+    handbrake: keys.has('Space') || !!buttons[0],
     gas: keys.has('KeyW') ? 1 : blockFire ? 0 : pad?.buttons[7]?.value || 0,
     brake: keys.has('KeyS') ? 1 : pad?.buttons[6]?.value || 0,
     ...(pointer.pad ? { yaw: padYaw } : view.aim(pointer.x, pointer.y)),
@@ -593,10 +656,23 @@ function draw(now) {
       while (rest >= STEP && game.status === 'playing') {
         const dodge = !!dodgeDirection || (now < dodgeUntil && !!(input.x || input.y))
         game.tick({
-          ...input, ...dodgeDirection, fire: input.fire || tap, pick, dodge,
+          ...input,
+          ...dodgeDirection,
+          fire: input.fire || tap,
+          pick,
+          dodge,
           throw: secondary && game.map !== river,
           reload: secondary && game.map === river,
         })
+        if (game.map === city && game.enter) {
+          const job = game.enter
+          game.enter = null
+          start(
+            maps.find((m) => m.id === job.id),
+            job,
+          )
+          return
+        }
         if (dodge) {
           dodgeUntil = 0
           dodgeDirection = null
@@ -609,6 +685,7 @@ function draw(now) {
       setMix('play', game.slow)
       view.update(game.time - t, dt, pointer)
       if (game.status !== 'playing') {
+        if (cityJob && game.status === 'won') driveSession.complete(cityJob)
         sound(game.status)
         show('ending')
         endingAge = 0

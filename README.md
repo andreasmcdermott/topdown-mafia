@@ -15,6 +15,12 @@ A first set of original game miniatures set in the fictional American port of Po
 | Freight Terminal | Clear 17 guards from Pier 7 | On foot |
 | The Getaway | Ram gold-striped rivals off the bridge and beat the clock | Steer with A/D or left stick, accelerate with W or RT, brake with S or LT. |
 
+### City drive playtest
+
+Select **City drive** on the title screen to drive the Lark around Port Mercy. Start at either The Marlowe or Freight Terminal. Each of the first two different jobs you clear reveals another destination. The map and progress stay in memory until you reload the page. The four standalone chapters are still available through **Choose level**.
+
+Drive with W/S and steer with A/D. Hold M to pause and see the map, tap Tab to change the gold route, and press E at a marked entrance. [See gamepad controls and pursuit tips](LEVELS.md#city-drive).
+
 ### The Marlowe
 
 The first playable level uses Three.js, Rapier 3D, WebGL 2, Web Audio and the browser Gamepad API. Play as Rook and clear 24 guards across 13 connected rooms. A single hit ends a life. Get more ammunition by picking up dropped weapons or stealing from stunned guards. The minimap shows Rook in gold, guards in red and doorways as gaps.

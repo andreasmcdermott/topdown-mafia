@@ -2,6 +2,25 @@
 
 Select **Choose level** from the main menu, pause menu or defeat screen to start any chapter immediately. After a win, **Next level** starts the next chapter in order and **Replay** restarts the one you just finished. After The Getaway, you can return to the main menu or replay the drive. Returning to the title keeps the current chapter selected until the page reloads.
 
+## City drive
+
+Choose **City drive** on the main menu. The hotel is straight ahead. For a different start, select Freight Terminal and turn right at the first intersection. Any marked job will accept you, regardless of which one the gold arrows point to.
+
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Accelerate | W | RT / R2 |
+| Brake, then reverse | S | LT / L2 |
+| Steer | A / D | Left stick |
+| Handbrake | Space | A / Cross |
+| Hold to pause and read the map | M | View / Share |
+| Cycle destinations | Tab | RB / R1 |
+| Enter or replay a job | E | X / Square |
+| Recover at the last stop | Backspace | Y / Triangle |
+
+The red dot marks a rival patrolling the west side. Outrun the striped car, shove it into a curb or wall, or drive straight to your next job. There is no time limit on the city streets.
+
+Choose **Return to city** after a win, from pause or after a defeat. Your first win reveals River Run. Clearing any other job reveals The Getaway. Checkmarks show jobs already cleared. Retries are immediate, and you can keep driving after all four wins. Reloading the page resets this playtest.
+
 ## 01 · The Marlowe
 
 [Watch the lounge doors swing open and Nell take cover during a reload](previews/Doors.mp4)

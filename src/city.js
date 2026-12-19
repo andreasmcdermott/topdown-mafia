@@ -1,0 +1,380 @@
+import { STEP } from './sim.js'
+
+// Street coordinates are metres east and south. The same blocks drive the scenery,
+// collision, traffic, pedestrians, and the map on the dashboard.
+export const city = { id: 'city', name: 'Port Mercy' }
+export const avenues = [-80, -40, 0, 40, 80]
+export const streets = [-72, -36, 0, 36, 72]
+export const blocks = avenues.slice(1).flatMap((x, i) =>
+  streets.slice(1).map((y, j) => ({
+    x: x - 20,
+    y: y - 18,
+    id: 4 * i + j,
+    park: (i === 2 && j === 2) || (i === 0 && j === 1),
+  })),
+)
+export const jobs = [
+  { id: 'marlowe', name: 'The Marlowe', x: 3, y: -18, letter: 'M' },
+  { id: 'freight', name: 'Freight Terminal', x: 60, y: 3, letter: 'F' },
+  { id: 'river', name: 'River Run', x: -60, y: -39, letter: 'R' },
+  { id: 'getaway', name: 'The Getaway', x: -43, y: 54, letter: 'G' },
+]
+
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi))
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const move = (value, goal, step) => value + clamp(goal - value, -step, step)
+const junction = ({ x, y }) => ({
+  x: clamp(Math.round(x / 40), -2, 2) * 40,
+  y: clamp(Math.round(y / 36), -2, 2) * 36,
+})
+
+// Try both ends of the starting and destination streets so we don't send
+// a driver past a turn. Any pair of intersections has a clear L-shaped path.
+function exits(p) {
+  const n = junction(p)
+  if (Math.abs(p.x - n.x) < 6 && Math.abs(p.y - n.y) < 6) return [n]
+  const along = Math.abs(p.x - n.x) > Math.abs(p.y - n.y)
+  return [
+    n,
+    along ? { x: n.x + Math.sign(p.x - n.x) * 40, y: n.y } : { x: n.x, y: n.y + Math.sign(p.y - n.y) * 36 },
+  ]
+}
+export function route(from, to) {
+  const a = junction(from),
+    b = junction(to)
+  if (
+    (a.x === b.x && Math.max(Math.abs(from.x - a.x), Math.abs(to.x - b.x)) <= 6) ||
+    (a.y === b.y && Math.max(Math.abs(from.y - a.y), Math.abs(to.y - b.y)) <= 6)
+  )
+    return [from, to]
+  let best,
+    length = Infinity
+  for (const start of exits(from))
+    for (const end of exits(to)) {
+      const d = dist(from, start) + Math.abs(start.x - end.x) + Math.abs(start.y - end.y) + dist(end, to)
+      if (d >= length) continue
+      length = d
+      const turn =
+        Math.abs(from.x - start.x) > Math.abs(from.y - start.y)
+          ? { x: end.x, y: start.y }
+          : { x: start.x, y: end.y }
+      const points = [from, start, turn, end, to]
+      best = points.filter((p, i) => !i || dist(p, points[i - 1]) > 0.01)
+    }
+  return best
+}
+
+function car(x, y, yaw) {
+  return { x, y, yaw, vx: 0, vy: 0, turn: 0, cooldown: 0, alive: true }
+}
+function drive(p, input, dt) {
+  const gas = input.gas || 0,
+    brake = input.brake || 0
+  const c = Math.cos(p.yaw),
+    s = Math.sin(p.yaw)
+  let speed = c * p.vx + s * p.vy
+  const slide = c * p.vy - s * p.vx
+  const stop = (speed > 0 && brake) || (speed < 0 && gas)
+  const torque = gas - brake
+  speed = move(
+    speed,
+    input.handbrake ? 0 : torque * (torque < 0 ? 9 : 24),
+    dt * (input.handbrake ? 18 : stop ? 23 : torque ? 11 : 5),
+  )
+  const steer = clamp(input.x || 0, -1, 1)
+  const grip = input.handbrake ? 2.6 : 12
+  const turn = steer * clamp(speed / 4, -1, 1) * (input.handbrake ? 3.9 : 2.65 - Math.abs(speed) * 0.018)
+  p.yaw = wrap(p.yaw + turn * dt)
+  // Keep a little of the old heading so the rear steps out under handbraking.
+  const angle = p.yaw - turn * dt * 0.65
+  const lateral = slide * Math.exp(-grip * dt)
+  p.vx = Math.cos(angle) * speed - Math.sin(angle) * lateral
+  p.vy = Math.sin(angle) * speed + Math.cos(angle) * lateral
+  p.skid = Math.abs(slide) > 2.1 || (input.handbrake && Math.abs(speed) > 4)
+  p.turn = turn
+  p.braking = !!(brake || input.handbrake)
+}
+
+// Two overlapping circles keep long cars from clipping through corners.
+const axles = [-1.15, 1.15]
+function wallContact(p, nx, ny, depth) {
+  p.x += nx * depth
+  p.y += ny * depth
+  const hit = -(p.vx * nx + p.vy * ny)
+  if (hit <= 0) return 0
+  p.vx += nx * hit * 1.23
+  p.vy += ny * hit * 1.23
+  return hit
+}
+function contain(p) {
+  let hit = 0
+  for (const offset of axles) {
+    const x = p.x + offset * Math.cos(p.yaw),
+      y = p.y + offset * Math.sin(p.yaw)
+    if (Math.abs(x) > 85) hit = Math.max(hit, wallContact(p, -Math.sign(x), 0, Math.abs(x) - 85))
+    if (Math.abs(y) > 77) hit = Math.max(hit, wallContact(p, 0, -Math.sign(y), Math.abs(y) - 77))
+    for (const b of blocks) {
+      if (Math.abs(x - b.x) > 15 || Math.abs(y - b.y) > 13) continue
+      const dx = x - clamp(x, b.x - 13.9, b.x + 13.9)
+      const dy = y - clamp(y, b.y - 11.9, b.y + 11.9)
+      const d = Math.hypot(dx, dy)
+      if (!d) {
+        // A pileup can shove an axle past the curb. Push it out on the nearest side.
+        const px = 14.9 - Math.abs(x - b.x),
+          py = 12.9 - Math.abs(y - b.y)
+        hit = Math.max(
+          hit,
+          px < py ? wallContact(p, Math.sign(x - b.x), 0, px) : wallContact(p, 0, Math.sign(y - b.y), py),
+        )
+      } else if (d < 1) hit = Math.max(hit, wallContact(p, dx / d, dy / d, 1 - d))
+    }
+  }
+  return hit
+}
+function bump(a, b) {
+  if (Math.abs(a.x - b.x) > 4.4 || Math.abs(a.y - b.y) > 4.4) return 0
+  let impact = 0
+  for (const u of axles)
+    for (const v of axles) {
+      let x = b.x + v * Math.cos(b.yaw) - a.x - u * Math.cos(a.yaw)
+      let y = b.y + v * Math.sin(b.yaw) - a.y - u * Math.sin(a.yaw)
+      const d = Math.hypot(x, y)
+      if (d >= 2 || !d) continue
+      x /= d
+      y /= d
+      const share = b.wrecked ? 1 : 0.5
+      a.x -= (2 - d) * x * share
+      a.y -= (2 - d) * y * share
+      b.x += (2 - d) * x * (1 - share)
+      b.y += (2 - d) * y * (1 - share)
+      const closing = x * (a.vx - b.vx) + y * (a.vy - b.vy)
+      if (closing <= 0) continue
+      const force = closing * 1.45
+      a.vx -= x * force * share
+      a.vy -= y * force * share
+      b.vx += x * force * (1 - share)
+      b.vy += y * force * (1 - share)
+      impact = Math.max(impact, closing)
+    }
+  return impact
+}
+
+// Clockwise loops in the right-hand lane. Cut each corner on a short diagonal.
+function loop(x, y, w, h, r) {
+  return [
+    [-w + r, -h],
+    [w - r, -h],
+    [w, -h + r],
+    [w, h - r],
+    [w - r, h],
+    [-w + r, h],
+    [-w, h - r],
+    [-w, -h + r],
+  ].map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
+}
+function walker(b, i) {
+  const path = loop(b.x, b.y, 12.4, 10.4, 0.7)
+  if (i % 2) path.reverse()
+  const k = (b.id * 3 + i * 3) % 8
+  return {
+    ...path[k],
+    yaw: 0,
+    path,
+    next: (k + 1) % 8,
+    speed: 1.2 + ((i + b.id) % 4) * 0.18,
+    alive: true,
+    gun: null,
+  }
+}
+function traffic(x, y, w, h, k) {
+  const path = loop(x, y, w - 2.8, h - 2.8, 4)
+  const a = path[k],
+    b = path[(k + 1) % 8]
+  return { ...car(a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x)), path, next: (k + 1) % 8, cruise: 6 + k * 0.45 }
+}
+function follow(actor, radius) {
+  if (dist(actor, actor.path[actor.next]) < radius) actor.next = (actor.next + 1) % actor.path.length
+  return actor.path[actor.next]
+}
+function steerTo(a, point, speed, dt) {
+  const target = Math.atan2(point.y - a.y, point.x - a.x)
+  const delta = wrap(target - a.yaw)
+  a.yaw = wrap(a.yaw + clamp(delta, -3.1 * dt, 3.1 * dt))
+  speed *= Math.max(0.15, Math.cos(delta))
+  a.vx = move(a.vx, Math.cos(a.yaw) * speed, dt * 12)
+  a.vy = move(a.vy, Math.sin(a.yaw) * speed, dt * 12)
+}
+function civilian(a, cars, dt) {
+  const point = follow(a, 2.6)
+  const c = Math.cos(a.yaw),
+    s = Math.sin(a.yaw)
+  const blocked = cars.find((b) => {
+    if (b === a) return false
+    const x = b.x - a.x,
+      y = b.y - a.y
+    return x * c + y * s > 0 && x * c + y * s < 6.4 && Math.abs(x * s - y * c) < 2
+  })
+  a.wait = blocked ? (a.wait || 0) + dt : 0
+  const creep = blocked !== cars[0] && blocked !== cars[1] && a.wait > 2
+  steerTo(a, point, blocked ? (creep ? 2 : 0) : a.cruise, dt)
+}
+
+export class CityDrive {
+  constructor() {
+    this.map = city
+    this.time = 0
+    this.status = 'playing'
+    this.slow = false
+    this.events = []
+    this.cleared = new Set()
+    this.target = jobs[0]
+    this.walkers = blocks.flatMap((b) => [0, 1, 2].map((i) => walker(b, i)))
+    this.player = car(2.8, 14, -Math.PI / 2)
+    this.rival = { ...traffic(-60, -18, 20, 18, 2), chasing: false, shoved: 0 }
+    this.traffic = [
+      traffic(-60, -36, 20, 36, 0),
+      traffic(-60, 36, 20, 36, 4),
+      traffic(60, -36, 20, 36, 2),
+      traffic(60, 36, 20, 36, 6),
+      traffic(-20, 0, 20, 36, 4),
+      traffic(20, -36, 20, 36, 0),
+      traffic(0, 54, 40, 18, 6),
+      traffic(0, -54, 40, 18, 2),
+      traffic(-40, -18, 40, 18, 0),
+      traffic(40, 18, 40, 18, 2),
+      traffic(-40, 54, 40, 18, 4),
+      traffic(40, -54, 40, 18, 6),
+      traffic(0, 18, 40, 18, 0),
+      traffic(-20, 18, 20, 18, 2),
+    ]
+    this.traffic.at(-2).x = -16
+    this.traffic.at(-1).y = 16
+    this.cars = [this.player, this.rival, ...this.traffic]
+  }
+  get known() {
+    return jobs.slice(0, 2 + this.cleared.size)
+  }
+  get nearby() {
+    return this.known.find((j) => dist(this.player, j) < 6)
+  }
+  get speed() {
+    return Math.hypot(this.player.vx, this.player.vy)
+  }
+  cycle() {
+    const list = this.known
+    this.target = list[(list.indexOf(this.target) + 1) % list.length]
+  }
+  notify(message, duration = 3) {
+    this.message = message
+    this.until = this.time + duration
+  }
+  park() {
+    this.player.vx = this.player.vy = this.player.turn = 0
+    this.bigMap = this.player.braking = this.player.skid = false
+    this.events.length = 0
+    this.enter = null
+  }
+  recover() {
+    this.park()
+    const spot = this.lastJob || { x: 2.8, y: 14 }
+    Object.assign(this.player, car(spot.x, spot.y, -Math.PI / 2))
+    if (spot.id === 'freight' || spot.id === 'river') this.player.yaw = spot.id === 'freight' ? 0 : Math.PI
+    this.notify('Car recovered')
+  }
+  complete(job) {
+    if (this.cleared.has(job.id)) return
+    const revealed = jobs[2 + this.cleared.size]
+    this.cleared.add(job.id)
+    this.target = revealed || this.known.find((j) => !this.cleared.has(j.id)) || job
+    this.notify(
+      revealed
+        ? 'New lead  ·  ' + revealed.name
+        : this.cleared.size === jobs.length
+          ? 'All jobs cleared  ·  Free drive'
+          : 'Job cleared  ·  ' + job.name,
+      5,
+    )
+  }
+  hit(a, power) {
+    if (power < 3 || a.cooldown > 0) return
+    a.cooldown = 0.38
+    this.events.push({ type: power > 12 ? 'crash' : 'metal', x: a.x, y: a.y, power })
+  }
+  chase(dt) {
+    const a = this.rival,
+      p = this.player
+    if (a.wrecked || a.stun > 0) return
+    const d = dist(a, p)
+    if (a.chasing && d > 58) {
+      a.chasing = false
+      this.notify('Lost the tail')
+    } else if (!a.chasing && d < 28 && this.time > 4) {
+      a.chasing = true
+      this.notify('Ambush  ·  Ram the striped car into a wall or escape', 4)
+      this.events.push({ type: 'horn', x: a.x, y: a.y })
+    }
+    if (!a.chasing) {
+      const patrol = follow(a, 3)
+      const point =
+        route(a, patrol)
+          .slice(1)
+          .find((v) => dist(a, v) > 4) || patrol
+      steerTo(a, point, 6, dt)
+      return
+    }
+    const path = route(a, p)
+    const point = path.slice(1).find((v) => dist(a, v) > 3) || p
+    steerTo(a, point, 13, dt)
+  }
+  tick(input, dt = STEP) {
+    if (this.bigMap) return
+    this.time += dt
+    const p = this.player,
+      rival = this.rival
+    if (input.pick && this.nearby) {
+      this.lastJob = this.nearby
+      this.park()
+      this.enter = this.lastJob
+      return
+    }
+    drive(p, input, dt)
+    for (const a of this.traffic) if (!(a.stun > 0)) civilian(a, this.cars, dt)
+    this.chase(dt)
+    for (const a of this.cars) {
+      a.cooldown = Math.max(0, a.cooldown - dt)
+      if (a.stun > 0) a.stun -= dt
+      a.x += a.vx * dt
+      a.y += a.vy * dt
+    }
+    for (let i = 0; i < this.cars.length; i++) {
+      const a = this.cars[i]
+      for (let j = i + 1; j < this.cars.length; j++) {
+        const b = this.cars[j]
+        const hit = a.wrecked ? bump(b, a) : bump(a, b)
+        if (hit < 3) continue
+        if (a === p) {
+          this.hit(p, hit)
+          if (!b.wrecked) b.stun = 0.48
+          if (b === rival && !b.wrecked) rival.shoved = 1.3
+        } else this.hit(a, hit)
+      }
+    }
+    for (const a of this.cars) {
+      const power = contain(a)
+      if (a === p) this.hit(p, power)
+      if (a === rival && rival.shoved > 0 && power >= 4) {
+        this.hit(a, 18)
+        Object.assign(a, { chasing: false, wrecked: true, vx: 0, vy: 0, shoved: 0 })
+        this.notify('Tail wrecked  ·  Streets clear', 4)
+      }
+    }
+    rival.shoved = Math.max(0, rival.shoved - dt)
+    for (const a of this.walkers) {
+      const goal = follow(a, 0.12)
+      a.yaw = Math.atan2(goal.y - a.y, goal.x - a.x)
+      a.x += Math.cos(a.yaw) * a.speed * dt
+      a.y += Math.sin(a.yaw) * a.speed * dt
+    }
+  }
+}

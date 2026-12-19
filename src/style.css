@@ -733,6 +733,32 @@ progress::-moz-progress-bar { background: currentColor; }
   color: var(--gold);
   margin-top: 0;
 }
+.menu .city-drive {
+  margin-top: 0;
+  padding-block: 0.42em;
+}
+.city-drive small {
+  border: 1px solid #efbf748c;
+  color: var(--gold);
+  font-size: .7em;
+  padding: .12em .42em;
+}
+#city-hint {
+  font-size: .9em;
+  margin-top: .22em;
+  white-space: pre;
+}
+@media (max-width: 1000px) {
+  #rounds:has(#city-hint:not([hidden])) { bottom: 13%; }
+  #hud:has(#city-hint:not([hidden])) #take { bottom: 3%; font-size: 14px; }
+}
+@media (max-width: 630px) {
+  #city-hint { display: none; }
+  #hud:has(#city-hint:not([hidden])) #take { left: 3%; transform: none; font-size: 12px; }
+}
+@media (max-height: 700px) {
+  .menu .secondary { padding-block: .36em; }
+}
 .menu .primary {
   letter-spacing: .11em;
 }
