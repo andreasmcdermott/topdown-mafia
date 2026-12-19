@@ -1,7 +1,7 @@
 import hardBoiled from '../audio/hard-boiled.mp3?inline'
 import noGoodLayabout from '../audio/no-good-layabout.mp3?inline'
 import bassWalker from '../audio/bass-walker.mp3?inline'
-import { deathHold, deathDuration } from './death.js'
+import { deathSlowStart, deathSlowEnd, deathDuration } from './death.js'
 
 const tracks = [
   { title: 'Hard Boiled', url: hardBoiled },
@@ -34,8 +34,9 @@ function mix() {
     // Let the initial hit through, then open both filters as time speeds up.
     for (const [node, hz] of [[filter, 480], [effectFilter, 1800]]) {
       node.frequency.cancelScheduledValues(t)
-      node.frequency.setTargetAtTime(hz, t, 0.04)
-      node.frequency.setValueAtTime(hz, t + deathHold)
+      node.frequency.setValueAtTime(node.frequency.value, t)
+      node.frequency.exponentialRampToValueAtTime(hz, t + deathSlowStart)
+      node.frequency.setValueAtTime(hz, t + deathSlowEnd)
       node.frequency.exponentialRampToValueAtTime(18000, t + deathDuration)
     }
   } else {

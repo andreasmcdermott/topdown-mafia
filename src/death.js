@@ -1,21 +1,24 @@
 import { MathUtils, Vector3 } from 'three'
-import { STEP } from './sim.js'
+import { SLOW_RATE, STEP } from './sim.js'
 
-export const deathHold = 0.6
+export const deathSlowStart = 0.2
+export const deathSlowEnd = 0.7
 export const deathDuration = 1
-const rampDuration = deathDuration - deathHold
 const slowRate = 0.2
 
-// Integrate the linear return to full speed, including frames that straddle the hold.
-export function deathMotion(age) {
-  const ramp = MathUtils.clamp(age - deathHold, 0, rampDuration)
-  const extra = (ramp * ramp) / (2 * rampDuration) + Math.max(0, age - deathDuration)
-  return slowRate * age + (1 - slowRate) * extra
+// Integrate both ramps above the 20% baseline, even when a frame straddles the hold.
+export function deathMotion(age, inBulletTime = false) {
+  const initialRate = inBulletTime ? SLOW_RATE : 1
+  const down = Math.min(age, deathSlowStart)
+  const up = MathUtils.clamp(age - deathSlowEnd, 0, deathDuration - deathSlowEnd)
+  const entry = (initialRate - slowRate) * down * (1 - down / (2 * deathSlowStart))
+  const exit = (1 - slowRate) * up * up / (2 * (deathDuration - deathSlowEnd))
+  return slowRate * Math.min(age, deathDuration) + entry + exit + Math.max(0, age - deathDuration)
 }
 
 export function advanceDeath(game, from, to) {
-  const start = deathMotion(from)
-  const end = deathMotion(to)
+  const start = deathMotion(from, game.slow)
+  const end = deathMotion(to, game.slow)
   for (let i = Math.floor(start / STEP); i < Math.floor(end / STEP); i++) game.afterDeath(STEP)
   // Resolve any unusually long shots before scoring, without delaying Retry.
   // Indoor shots expire at three seconds. Road shots leave the play area sooner.

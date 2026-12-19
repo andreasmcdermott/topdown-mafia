@@ -62,6 +62,18 @@ body.slow #timewash {
 body.slow #game {
   filter: saturate(0.72) contrast(1.11);
 }
+body.dying #game {
+  transition-property: filter;
+}
+body.dying #game,
+body.dying #timewash {
+  transition-duration: 0.3s;
+  transition-timing-function: linear;
+}
+body.dying.slow #game,
+body.dying.slow #timewash {
+  transition-duration: 0.2s;
+}
 button {
   font: 600 1.05rem var(--type);
   text-transform: uppercase;

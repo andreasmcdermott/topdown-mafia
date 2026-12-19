@@ -46,7 +46,7 @@ export const difficulties = {
   Hard: { bulletTime: 2, Orchestra: 0.4, Duet: 0.5, Revolver: 0.45, Bat: 0.36 },
 }
 const RECHARGE_SECONDS = 6
-const SLOW_RATE = 0.27
+export const SLOW_RATE = 0.27
 export const batRecovery = 0.36
 const OPEN_DELAY = 0.3
 // Offsets of the two pistol tips in the equipped character's local frame.

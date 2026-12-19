@@ -11,7 +11,7 @@ import { Crossing, Escape, river, getaway } from './road.js'
 import { roadView } from './roadview.js'
 import { makeView } from './gameview.js'
 import { shakeLevels } from './cameraShake.js'
-import { advanceDeath, deathDuration } from './death.js'
+import { advanceDeath, deathSlowEnd, deathDuration } from './death.js'
 import { enableAudio, motor, sound, setMix, setVolumes, nextTrack } from './audio.js'
 
 const paths = import.meta.glob('../models/*.glb', {
@@ -186,6 +186,7 @@ function show(mode) {
   $('hud').hidden = !playing || dying
   $('marks').hidden = !playing
   document.body.classList.toggle('live', live)
+  document.body.classList.toggle('dying', dying)
   document.body.classList.toggle('slow', dying || (live && game.slow))
   if (live && !pointer.pad) captureMouse()
   const drive = game.map === getaway
@@ -622,9 +623,7 @@ function draw(now) {
         const previous = endingAge
         endingAge = Math.min(deathDuration, endingAge + realDt)
         const motion = advanceDeath(game, previous, endingAge)
-        // Leave 160 ms for the bullet-time tint to fade as speed returns to normal.
-        const fadeStart = deathDuration - 0.16
-        if (previous < fadeStart && endingAge >= fadeStart) document.body.classList.remove('slow')
+        if (previous < deathSlowEnd && endingAge >= deathSlowEnd) document.body.classList.remove('slow')
         view.update(motion, dt, pointer, endingAge)
         if (endingAge >= deathDuration) show(game.status)
       }

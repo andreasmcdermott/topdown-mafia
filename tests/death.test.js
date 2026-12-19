@@ -4,18 +4,22 @@ import { OrthographicCamera, PerspectiveCamera, Vector3 } from 'three'
 import { advanceDeath, deathMotion, focusDeath } from '../src/death.js'
 import { STEP } from '../src/sim.js'
 
-test('death holds 20% speed for 600 ms and reaches full speed after another 400 ms', () => {
+test('death slows over 200 ms, holds 20% for 500 ms and returns to full speed over 300 ms', () => {
   const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8)
-  close(deathMotion(0.4), 0.08)
-  close(deathMotion(0.6), 0.12)
-  close(deathMotion(0.8), 0.20)
-  close(deathMotion(1), 0.36)
-  close(deathMotion(1.1), 0.46)
+  close(deathMotion(0.1), 0.08)
+  close(deathMotion(0.2), 0.12)
+  close(deathMotion(0.7), 0.22)
+  close(deathMotion(0.85), 0.28)
+  close(deathMotion(1), 0.4)
+  close(deathMotion(1.1), 0.5)
+  // A death during bullet time starts at 27% instead of jumping back to full speed.
+  close(deathMotion(0.2, true), 0.047)
+  close(deathMotion(0.7, true), 0.147)
   for (const fps of [24, 60, 144]) {
     let time = 0
     const game = { shots: [], afterDeath(dt) { time += dt } }
     for (let i = 0; i < fps; i++) advanceDeath(game, i / fps, (i + 1) / fps)
-    close(time, Math.floor(0.36 / STEP) * STEP)
+    close(time, Math.floor(0.4 / STEP) * STEP)
   }
 })
 
