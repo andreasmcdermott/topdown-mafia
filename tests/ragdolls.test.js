@@ -6,6 +6,7 @@ import { loadModels, person } from '../src/assets.js'
 import { Ragdolls, initPhysics } from '../src/ragdolls.js'
 import { MAX_SHARDS } from '../src/glass.js'
 import { Game, STEP } from '../src/sim.js'
+import { freight } from '../src/freight.js'
 
 before(async () => {
   const sources = {}
@@ -543,5 +544,67 @@ test('the lobby bell gives one reward after three separate volleys, ignoring div
   assert.ok(fixtures.coins.every((c) => !c.hidden && c.body))
   for (let i = 0; i < 260; i++) physics.tick(STEP * 2)
   assert.ok(fixtures.coins.every((c) => !c.body && c.position.y > 0))
+  physics.dispose()
+})
+
+test('a desk lamp shatters once without stopping the shot and returns on restart', () => {
+  const { scene, game, physics } = fixture()
+  const { lamps, glass } = physics.loose
+  const lamp = lamps.tables.find((l) => l.kind === 'desk' && l.y > 10)
+  const target = game.enemies[0]
+  Object.assign(target, { x: lamp.x + 1.7, y: lamp.y })
+  const shot = { x: lamp.x - 0.8, y: lamp.y, dir: 0, speed: 30, age: 0, owner: game.player }
+  game.shot(shot, 0.1)
+  assert.ok(lamp.broken)
+  assert.equal(target.alive, false)
+  assert.equal(lamps.broken, 1)
+  const pieces = glass.shards.length
+  assert.ok(pieces > 0)
+  physics.loose.sweep(lamp.x - 0.4, lamp.y, { x: lamp.x + 0.4, y: lamp.y, dir: 0 })
+  assert.equal(glass.shards.length, pieces)
+  assert.equal(game.events.filter((e) => e.type === 'lamp').length, 1)
+  assert.equal(game.events.filter((e) => e.type === 'glass').length, 1)
+  physics.dispose()
+  const reset = new Ragdolls(scene, game)
+  assert.equal(reset.loose.lamps.broken, 0)
+  assert.ok(reset.loose.lamps.items.every((l) => !l.broken))
+  reset.dispose()
+})
+
+test('a wall lamp only breaks on its own wall and its glass lands on the struck side', () => {
+  const { game, physics } = fixture()
+  const { lamps, glass } = physics.loose
+  const lamp = lamps.items.find((l) => l.kind === 'wall' && l.y === 10 && l.x < 6)
+  const shot = (x) => ({ x, y: 12, dir: -Math.PI / 2, speed: 30, age: 0, owner: game.enemies[0] })
+  game.shot(shot(lamp.x - 0.65), 0.1)
+  assert.equal(lamps.broken, 0)
+  game.shot(shot(lamp.x), 0.1)
+  assert.ok(lamp.broken)
+  assert.equal(lamps.broken, 1)
+  assert.ok(glass.shards.length > 0)
+  for (let i = 0; i < 60; i++) {
+    physics.tick(STEP)
+    assert.ok(glass.shards.every((s) => s.position.z > 10))
+  }
+  physics.dispose()
+})
+
+test('freight work lights ignore vaults and cover stops shots before the wall lamp', () => {
+  const game = new Game(1929, 'Hard', freight)
+  const physics = new Ragdolls(new Scene(), game)
+  const { lamps } = physics.loose
+  const work = lamps.tables.find((l) => l.kind === 'work')
+  physics.loose.sweep(work.x - 0.6, work.y, { x: work.x + 0.6, y: work.y, dodgeDir: 0, vault: {} })
+  assert.equal(lamps.broken, 0)
+  const wall = lamps.items.find((l) => l.x === 9 && l.y > 8 && l.y < 9)
+  const shot = (x, y, target) => ({
+    x, y, dir: Math.atan2(target.y - y, target.x - x), speed: 32, age: 0, owner: game.player,
+  })
+  game.shot(shot(4.6, 13, wall), 0.25)
+  assert.ok(game.events.some((e) => e.type === 'impact' && e.kind === 'crate'))
+  assert.equal(lamps.broken, 0)
+  game.shot(shot(4.6, 13, work), 0.2)
+  assert.ok(work.broken)
+  assert.equal(lamps.broken, 1)
   physics.dispose()
 })

@@ -97,6 +97,8 @@ Pistols and Orchestra eject spinning brass on every shot. The Duet ejects both s
 
 Gunfire briefly lights up nearby walls and furniture. Watch for tapered sparks and plaster chips on masonry, longer splinters on wood and a drifting puff of dust after a hit. The nearest candle flickers and lights the tabletop until it tips.
 
+Shoot the green glass lamp on the lobby desk, the globes beside doorways or the caged work lights on freight pallets. Each fitting goes dark independently and stays broken until restart. Guards can shoot them out too. A shot passes through a tabletop lamp and can still hit a guard behind it. Lighting changes are cosmetic and leave guard vision unchanged.
+
 Vase fragments, sparks and casings bounce off walls, closed doors and furniture. Faceted blood drops stretch along their flight paths, splash on walls and leave irregular marks on landing. A darker pool spreads beneath a fallen character. Debris can land on a desk or fall off a crate when it breaks. Open doorways let particles through.
 
 Bullets leave holes on the [vertical faces of walls and pillar shafts](previews/BulletHoles.jpg). The overhead camera hides some marks on the far sides. The outer stones of each pillar can fly off and bounce across the floor. The central shaft keeps blocking movement, shots and sight. The most recent 420 bullet holes remain until the round resets.
@@ -117,7 +119,7 @@ Both tables in the Billiard Hall have four corner pockets and two side pockets. 
 
 `src/particles.js` checks the path of each particle through 3D scenery every frame, using the same furniture heights as the ragdolls. Small particles skip collisions with each other. Each occupied grid cell shares a list of nearby obstacles for the frame. Long sweeps fall back to checking the entire scene. The renderer keeps up to 1,400 active particles, 144 smoke and dust puffs, 1,200 settled fragments and 192 casings.
 
-The indoor maps use one 1,280 × 1,280 directional shadow map centred on the camera view. Characters, swinging doors and airborne fragments cast shadows. `src/gunlight.js` reuses two muzzle lights and one impact light across shots. These short flashes and the candle light do not render additional shadow maps.
+The indoor maps use one 1,280 × 1,280 directional shadow map centred on the camera view. Characters, swinging doors and airborne fragments cast shadows. `src/gunlight.js` reuses two muzzle lights and one impact light across shots. Every working lamp has a pool of light. `src/lampview.js` shares three point lights among the closest fittings so they can also light moving objects. These lights, flashes and candles do not render additional shadow maps.
 
 `src/loose.js` simulates tabletop props in the ragdoll world. Shots use an approximate height band and a small radius around each prop. Props sleep once settled. `src/billiards.js` shares the cushion and pocket layout with the renderer and handles rolling and rebounds at each physics step. `src/glass.js` handles hard contacts and scatters 15 shards per bottle. It keeps the most recent 240 pieces and releases their physics bodies once they settle. `src/propview.js` draws them with shared instanced meshes.
 

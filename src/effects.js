@@ -255,16 +255,18 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     update(smoke, n)
   }
   function spawn(e, game) {
+    const lamp = e.type === 'lamp'
     const blood = e.type === 'blood',
       burst = e.type === 'smash',
       fire = e.type === 'fire'
-    const angle = fire ? e.yaw : blood ? e.dir : (e.dir || 0) + Math.PI
+    const angle = fire ? e.yaw : blood || lamp ? e.dir : (e.dir || 0) + Math.PI
     const masonry = e.kind === 'column' || e.kind === 'wall'
     if (masonry) scar(e)
     const power = e.impact ?? 1
     const hard = masonry || e.kind === 'locker'
     const debris = hard ? stone : e.kind === 'planter' ? pottery : chips
-    const n = blood ? Math.round(153 + 34 * (power - 1)) : burst ? 86 : fire ? 11 : hard ? 56 : 42
+    const n = blood ? Math.round(153 + 34 * (power - 1))
+      : lamp ? 31 : burst ? 86 : fire ? 11 : hard ? 56 : 42
     let { x, y } = e
     let h = e.height ?? (burst ? 0.83 : combatHeight)
     if (fire && e.height == null) {
@@ -279,10 +281,11 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       y += reach * dy
       h = 1.37
     }
-    puff(x, y, h, angle, e.type)
-    if (!blood) {
-      const strength = e.gun === 'Duet' ? 1.35 : e.gun === 'Twins' ? 0.83 : 1
-      if (!burst) lighting.flash(x, y, h, angle, fire ? strength : hard ? 1 : 0.72, !fire)
+    if (!lamp) puff(x, y, h, angle, e.type)
+    if (!blood && !burst) {
+      const muzzle = e.gun === 'Duet' ? 1.35 : e.gun === 'Twins' ? 0.83 : 1
+      const impact = lamp ? 1.48 : hard ? 1 : 0.72
+      lighting.flash(x, y, h, angle, fire ? muzzle : impact, !fire)
     }
     for (let i = 0; i < n; i++) {
       // A tight jet carries the impact direction, with a wider mist and a little backspray.
@@ -290,7 +293,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       const jet = blood && !back && i % 3 === 0
       const spread = burst ? Math.PI : fire ? 0.48 : jet ? 0.38 : 1.25
       const dir = angle + (back ? Math.PI : 0) + rnd(-spread, spread)
-      const spark = fire || (!blood && !burst && i % (hard ? 3 : 2) !== 0)
+      const spark = lamp || fire || (!blood && !burst && i % (hard ? 3 : 2) !== 0)
       const v = spark ? rnd(2, hard ? 16 : 11) : jet ? rnd(3.2, 6.7 + power) : rnd(0.46, back ? 3.6 : blood ? 6.5 : 8.2)
       const vx = Math.cos(dir) * v, vy = Math.sin(dir) * v
       const splinter = !spark && !blood && !hard && e.kind !== 'planter'
@@ -307,7 +310,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
         aspect: splinter ? rnd(1.9, 4.9) : rnd(1, 1.85),
         spark,
         blood, jet, hops: 0, spin: rnd(-16, 16), tilt: 0,
-        c: pick(blood ? reds : spark ? brass : debris),
+        c: lamp && i % 2 ? 0xffffe4 : pick(blood ? reds : spark ? brass : debris),
         r: blood
           ? 0.019 + Math.random() ** 1.55 * (jet ? 0.084 : 0.055)
           : spark ? rnd(0.026, 0.062) : rnd(0.021, burst ? 0.118 : 0.072),

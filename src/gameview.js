@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { person, equipment } from './assets.js'
 import { Ragdolls } from './ragdolls.js'
+import { lampView } from './lampview.js'
 import { propView } from './propview.js'
 import { hotel } from './hotel.js'
 import { effects } from './effects.js'
@@ -31,7 +32,7 @@ export function makeView(game, settings) {
     cam = new T.OrthographicCamera(-10, 10, 7, -7, 0.1, 88)
   const { bounds, roomAt, rooms, walls } = game.map
   const partitions = walls()
-  let ragdolls, looseView
+  let ragdolls, looseView, lamps
   let mapOpacity = 1
   const level = hotel(scene, game),
     fx = effects(scene, level.surfaces, bounds),
@@ -79,6 +80,7 @@ export function makeView(game, settings) {
     candleLight.intensity = 0
     ragdolls?.dispose()
     ragdolls = new Ragdolls(scene, g)
+    lamps ??= lampView(scene, ragdolls.loose.lamps, g.map)
     looseView ??= propView(scene, ragdolls.loose.items)
     looseView(ragdolls.loose, true)
     fx.reset()
@@ -454,8 +456,9 @@ export function makeView(game, settings) {
         else if (e.type === 'eject') cue = 'clatter'
         else if (e.gun === 'Duet') cue = 'shells'
       }
-      sound(cue, slow, (e.x - p.x) / 11, vol, e)
-      if (['blood', 'fire', 'smash', 'impact'].includes(e.type)) fx.spawn(e, game)
+      // Breaking the bulb already emits the glass sound.
+      if (e.type !== 'lamp') sound(cue, slow, (e.x - p.x) / 11, vol, e)
+      if (['blood', 'fire', 'smash', 'impact', 'lamp'].includes(e.type)) fx.spawn(e, game)
       if (e.type === 'fire') {
         shake = Math.max(shake, e.id ? 0.032 : 0.115)
         if (e.id) alerts.push({ ...e, age: 0 })
@@ -482,6 +485,7 @@ export function makeView(game, settings) {
     }
     localLight.position.set(p.x, 2.7, p.y)
     lightCandles(p, dt)
+    lamps(ragdolls.loose.lamps, p, dt)
     level.update(game.doors)
     camera(elapsed)
     // Offscreen patrols keep simulating. Skip rig updates and shadow draws beyond the camera.

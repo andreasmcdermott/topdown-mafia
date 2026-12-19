@@ -1,6 +1,7 @@
 import { ballHeight, ballRadius, tableLayout, strikeBall, stepBall } from './billiards.js'
 import { lowFurniture } from './level.js'
 import { Fixtures } from './fixtures.js'
+import { Lamps } from './lamps.js'
 import { Glass } from './glass.js'
 import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
@@ -43,6 +44,7 @@ export class LooseProps {
     this.items = []
     this.balls = []
     this.glass = new Glass(world, game)
+    this.lamps = new Lamps(game, this.glass)
     this.shelves = new Map()
     this.game = game
     this.active = false
@@ -153,6 +155,7 @@ export class LooseProps {
     // A dive brushes a wider strip of the tabletop, once per item per vault.
     const vault = motion.vault
     if (!vault) {
+      if (this.lamps.strike(x, y, motion, hit)) this.active = true
       this.fixtures.strike(x, y, motion, hit)
       if (this.fixtures.moving.size) this.active = true
     }

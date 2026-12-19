@@ -348,7 +348,7 @@ export function hotel(scene, game) {
       shadowParent = o
     }
     if (r.kind !== 'wall') halo(shadowParent, r.x, r.y, 0.012, r.w + 1.69, r.h + 1.43, 0x050206, 0.94, true, false)
-    if (['desk', 'bar', 'rugTable', 'column'].includes(r.kind))
+    if (['bar', 'rugTable', 'column'].includes(r.kind))
       halo(scene, r.x, r.y, 0.016, 5, 4.8, 0xff822c, 0.48)
   }
   const doorMeshes = game.doors.map((d) => {
@@ -363,13 +363,7 @@ export function hotel(scene, game) {
       pair.push(o)
       o.name = 'Door leaf'
       scene.add(o)
-      const u = d.x + (d.v ? 0 : sign * 1.32),
-        v = d.y + (d.v ? sign * 1.32 : 0)
-      b.box(u, v, 1.456, 0.33, 0.33, 0.087, brass, 'gold')
-      b.tube(u, v, 1.59, 0.102, 0.23, 0xffdf9c, 'glow')
-      halo(scene, u, v, 1.74, 1.47, 1.47, 0xffb039, 0.47)
     }
-    halo(scene, d.x, d.y, 0.02, d.v ? 3.5 : 4.47, d.v ? 4.47 : 3.5, 0xffb04b, 0.39)
     return pair
   })
   const surfaces = masonry.bake()
