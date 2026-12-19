@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { batRecovery, dodgePose, pistol, weapons } from './sim.js'
-import { handWeapon } from './arms.js'
+import { handWeapon, rookLongGuns } from './arms.js'
 import { separateHat } from './hat.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -109,19 +109,73 @@ function pointJoint(bone, next, goal) {
   bone.quaternion.premultiply(q)
   bone.updateWorldMatrix(false, true)
 }
-// Use the authored pistol attachment as a socket. In play the gun leads the
-// hand, so solve the two arm segments back from the wrist to the shoulder.
-function aimPistol(arm, forearm, hand, gun, elbow) {
+// Rook's gloves are modelled around the pistol sockets. Place the centre of
+// the curled fingers on each handle, then convert back to the socket frame.
+// Weapon space is +Z forward, +Y up. The exported pistols point along +X.
+function gloveTarget(x, y, z, pitch = 0, roll = 0, yaw = 0) {
+  const target = new T.Object3D()
+  target.rotation.set(pitch, yaw, roll, 'ZXY')
+  target.position.set(0, 0.03, 0.033).applyQuaternion(target.quaternion)
+  target.position.add(new T.Vector3(x, y, z))
+  target.rotateY(-Math.PI / 2)
+  return target
+}
+
+function rookGrips(gun, weapon) {
+  if (gun === 'Twins') return weapon.children
+  let right, left
+  if (gun === 'Bat') {
+    right = gloveTarget(0, 0, 0.068, Math.PI / 2, 2.2)
+    left = gloveTarget(0, 0, -0.041, Math.PI / 2, -2.2)
+  } else if (gun === 'Revolver') {
+    right = gloveTarget(0, -0.035, -0.03)
+    left = gloveTarget(0.065, -0.062, -0.025, -0.28, 0.45, -0.68)
+  } else {
+    const { trigger, support } = rookLongGuns[gun]
+    right = gloveTarget(...trigger)
+    left = gloveTarget(...support, -0.98, 1.15)
+  }
+  weapon.add(right, left)
+  return [right, left]
+}
+
+function armTarget(arm, forearm, hand, grip) {
   const socket = hand.children[0]
-  const orientation = gun.getWorldQuaternion(new T.Quaternion())
+  const orientation = grip.getWorldQuaternion(new T.Quaternion())
     .multiply(rot.copy(socket.quaternion).invert())
   const scale = hand.getWorldScale(tmp).x
-  const wrist = gun.getWorldPosition(new T.Vector3())
+  const wrist = grip.getWorldPosition(new T.Vector3())
     .addScaledVector(tmp.copy(socket.position).applyQuaternion(orientation), -scale)
   const shoulder = arm.getWorldPosition(new T.Vector3())
-  const axis = tmp.subVectors(wrist, shoulder)
   const upper = forearm.position.length() * scale
   const lower = hand.position.length() * scale
+  return { arm, forearm, hand, shoulder, wrist, orientation, upper, lower }
+}
+
+// Vaults and bat swings can overextend one arm or fold the other too far.
+// Move the weapon and both wrists together, rechecking the first arm if needed.
+function keepInReach(weapon, arms) {
+  const shift = new T.Vector3()
+  for (let pass = 0; pass < 8; pass++) {
+    let moved = false
+    for (const { shoulder, wrist, upper, lower } of arms) {
+      const delta = tmp.subVectors(shoulder, wrist).sub(shift)
+      const length = delta.length()
+      const reach = T.MathUtils.clamp(length, Math.abs(upper - lower) + 0.005, upper + lower - 0.005)
+      if (Math.abs(length - reach) < 1e-5) continue
+      shift.add(delta.setLength(length - reach))
+      moved = true
+    }
+    if (!moved) break
+  }
+  if (!shift.lengthSq()) return
+  for (const { wrist } of arms) wrist.add(shift)
+  weapon.position.copy(weapon.parent.worldToLocal(weapon.getWorldPosition(tmp).add(shift)))
+}
+
+// Solve both arm segments back from the wrist to the shoulder.
+function aimGrip({ arm, forearm, hand, shoulder, wrist, orientation, upper, lower }, elbow) {
+  const axis = tmp.subVectors(wrist, shoulder)
   const length = T.MathUtils.clamp(axis.length(), Math.abs(upper - lower) + 1e-5, upper + lower)
   const along = (upper * upper - lower * lower + length * length) / (2 * length)
   axis.normalize()
@@ -177,6 +231,8 @@ export function person(name, playing = true) {
   run.weight = 0
   idle.time = Math.random() * 2
   let weapon,
+    grips,
+    twist = 0,
     gun = '',
     walk = 0
   function equip(type) {
@@ -184,6 +240,27 @@ export function person(name, playing = true) {
     gun = type
     weapon = type ? equipment(type) : null
     if (weapon) hands.add(weapon)
+    grips = weapon && name === 'Rook' ? rookGrips(gun, weapon) : null
+  }
+  function turnShoulders(angle) {
+    bones.Hips.rotateY(angle * 0.4)
+    bones.Spine.rotateY(angle * 0.6)
+    bones.Head.rotateY(-angle)
+    twist += angle
+  }
+  function poseRook(height) {
+    base.updateWorldMatrix(true, true)
+    const arms = [
+      armTarget(bones.ArmR, bones.ForearmR, bones.HandR, grips[0]),
+      armTarget(bones.ArmL, bones.ForearmL, bones.HandL, grips[1]),
+    ]
+    const twins = gun === 'Twins'
+    keepInReach(weapon, arms)
+    for (const [index, arm] of arms.entries()) {
+      const k = index ? 1 : -1
+      const elbow = new T.Vector3(k * 0.325, height - (twins ? 0.105 : 0.24), twins ? 0.221 : 0.14)
+      aimGrip(arm, hands.localToWorld(elbow))
+    }
   }
   function update(a, dt) {
     if (!playing) {
@@ -198,6 +275,8 @@ export function person(name, playing = true) {
     run.weight = walk
     idle.weight = 1 - walk
     run.timeScale = 0.58 + a.speed * 0.13
+    // Undo the grip pose before sampling, even when the mixer is paused.
+    if (twist) turnShoulders(-twist)
     mix.update(dt)
     swingHem?.(a, base.rotation.y, dt)
     pivot.rotation.y = 0
@@ -237,8 +316,13 @@ export function person(name, playing = true) {
         lift += (0.39 * wind - 1.04 * sweep) * (1 - recover)
         pivot.rotation.y = turn * 0.23
       }
-      weapon.position.set(0.22 * Math.sin(turn), height + lift * 0.11, 0.36 + 0.14 * Math.cos(turn))
+      weapon.position.set(
+        (grips ? 0.12 : 0.22) * Math.sin(turn),
+        height + lift * 0.11,
+        (grips ? 0.24 : 0.36) + 0.14 * Math.cos(turn),
+      )
       weapon.rotation.set(-lift, turn, 0, 'YXZ')
+      if (grips) return poseRook(height)
       base.updateWorldMatrix(true, true)
       for (const s of ['L', 'R']) {
         const k = s === 'R' ? -1 : 1
@@ -258,14 +342,19 @@ export function person(name, playing = true) {
         hand.rotation.x = -kick * 1.45
       }
     } else weapon.rotation.x = -a.flash * 1.45 + reload * 0.57
+    if (grips) {
+      const longGun = rookLongGuns[gun]
+      if (longGun) {
+        // Lead with the left shoulder and seat the stock against the right.
+        turnShoulders(-0.76)
+        weapon.position.set(longGun.x, height, longGun.z - back * 0.25)
+      } else if (gun === 'Revolver') turnShoulders(-0.26)
+      return poseRook(height)
+    }
     base.updateWorldMatrix(true, true)
     for (const s of ['L', 'R']) {
       const k = s === 'R' ? -1 : 1
       const elbow = hands.localToWorld(new T.Vector3(k * (twins ? 0.325 : 0.263), height - 0.105, 0.221))
-      if (twins && name === 'Rook') {
-        aimPistol(bones['Arm' + s], bones['Forearm' + s], bones['Hand' + s], weapon.children[k === -1 ? 0 : 1], elbow)
-        continue
-      }
       const recoil = twins && k === a.side ? a.flash * 1.8 : back
       const grip = hands.localToWorld(
         new T.Vector3(

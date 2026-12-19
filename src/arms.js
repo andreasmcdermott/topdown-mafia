@@ -1,6 +1,13 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
+// Rook's long guns in metres, after scaling the GLBs. The trigger and
+// fore-end centres are relative to the gun, with +Z along the barrel.
+export const rookLongGuns = {
+  Orchestra: { x: -0.085, z: 0.33, trigger: [0, -0.027, -0.023], support: [0.018, 0.018, 0.362], bore: 0.106 },
+  Duet: { x: -0.085, z: 0.38, trigger: [0, -0.01, -0.025], support: [0.018, -0.022, 0.29], bore: 0.06 },
+}
+
 // Local +Z points down the barrel. Both models pivot about the grip.
 const finish = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, flatShading: true })
 function kit() {

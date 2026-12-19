@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { advanceParticle, ceramic, floor, liquid, metal, particleGrid } from './particles.js'
 import { droplets, stainGeometry } from './blood.js'
+import { rookLongGuns } from './arms.js'
 import { gunlight } from './gunlight.js'
 import { combatHeight, marlowe } from './level.js'
 import { hitBox, shotHeight } from './sim.js'
@@ -276,13 +277,17 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       // Long gun events start at the actor. Match the recoiling barrel tip,
       // stopping at cover so the flare can't spawn through a wall.
       const c = Math.cos(angle), s = Math.sin(angle)
-      const dx = 1.13 * c - 0.122 * s, dy = 1.13 * s + 0.122 * c
+      const hold = e.id === 0 && rookLongGuns[e.gun]
+      // Both scaled barrels extend 0.73 m with about 0.03 m of recoil.
+      const forward = hold ? hold.z + 0.7 : 1.13
+      const side = hold ? hold.x : -0.122
+      const dx = forward * c + side * s, dy = forward * s - side * c
       const tip = { x: x + dx, y: y + dy }
       let reach = 1
       for (const block of game.cover) reach = Math.min(reach, hitBox(e, tip, block))
       x += reach * dx
       y += reach * dy
-      h = 1.37
+      h = hold ? 1.225 + hold.bore + 0.065 : 1.37
     }
     if (!lamp) puff(x, y, h, angle, e.type, game?.slow)
     if (!blood && !burst) {

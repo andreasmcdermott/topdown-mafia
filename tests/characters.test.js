@@ -7,7 +7,7 @@ import { DODGE_SECONDS } from '../src/sim.js'
 
 before(async () => {
   const sources = {}
-  for (const name of ['Rook', 'Nell', 'Pearl', 'Onyx']) {
+  for (const name of ['Rook', 'Nell', 'Pearl', 'Onyx', 'Orchestra', 'Duet']) {
     const data = await readFile(new URL('../models/' + name + '.glb', import.meta.url))
     sources[name] = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
   }
@@ -31,6 +31,50 @@ test('both grips follow the play weapons during aim, alternating recoil and a si
       assert.ok(socket.getWorldDirection(new Vector3()).dot(guns[index].getWorldDirection(new Vector3())) > 0.999)
     }
   }
+})
+
+test('Rook keeps both gloves on the handles through pickups, recoil, vaults and bat swings', () => {
+  const rig = person('Rook')
+  const grips = {
+    Orchestra: [[0, -0.027, -0.023], [0.018, 0.018, 0.362]],
+    Duet: [[0, -0.01, -0.025], [0.018, -0.022, 0.29]],
+    Revolver: [[0, -0.035, -0.03], [0.065, -0.062, -0.025]],
+    Bat: [[0, 0, 0.068], [0, 0, -0.041]],
+  }
+  for (const [gun, targets] of Object.entries(grips)) {
+    for (let i = 0; i < 60; i++) {
+      const yaw = i / 10
+      const swinging = gun === 'Bat' && i >= 12
+      rig.update({
+        ...actor, gun, yaw, speed: i < 12 ? 0 : 4,
+        flash: gun !== 'Bat' && i % 3 === 1 ? 0.061 : 0,
+        swing: swinging ? { yaw, windup: 0.36, time: (i - 36) / 66 } : null,
+        dodge: i >= 20 && i < 40 ? DODGE_SECONDS * (40 - i) / 20 : 0, dodgeDir: 0,
+        vault: i >= 20 && i < 40 ? { height: 1, distance: 3.6, entry: 1, exit: 2.5 } : null,
+      }, 1 / 60)
+      const weapon = rig.hands.children[0]
+      for (const [j, hand] of [rig.bones.HandR, rig.bones.HandL].entries()) {
+        // Centre of the curled fingers in the original pistol's coordinate frame.
+        const centre = hand.children[0].localToWorld(new Vector3(-0.033, -0.03, 0))
+        const error = weapon.worldToLocal(centre).distanceTo(new Vector3(...targets[j]))
+        assert.ok(error < 0.001, `${gun} ${hand.name} missed by ${error} at frame ${i}`)
+      }
+    }
+  }
+})
+
+test('a paused long gun pose stays steady and releases the shoulders on swapping back to pistols', () => {
+  const rig = person('Rook')
+  const twins = { ...actor, gun: 'Twins' }
+  rig.update(twins, 1 / 60)
+  const shoulder = position(rig.bones.ArmL)
+  rig.update({ ...actor, gun: 'Orchestra' }, 0)
+  const turned = position(rig.bones.ArmL)
+  assert.ok(shoulder.distanceTo(turned) > 0.1)
+  rig.update({ ...actor, gun: 'Orchestra' }, 0)
+  assert.ok(position(rig.bones.ArmL).distanceTo(turned) < 0.001)
+  rig.update(twins, 0)
+  assert.ok(position(rig.bones.ArmL).distanceTo(shoulder) < 0.001)
 })
 
 test('coat trails a dash, holds when paused and settles after braking at different frame rates', () => {
