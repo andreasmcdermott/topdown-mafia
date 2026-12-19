@@ -1,6 +1,7 @@
 import hardBoiled from '../audio/hard-boiled.mp3?inline'
 import noGoodLayabout from '../audio/no-good-layabout.mp3?inline'
 import bassWalker from '../audio/bass-walker.mp3?inline'
+import { deathHold, deathDuration } from './death.js'
 
 const tracks = [
   { title: 'Hard Boiled', url: hardBoiled },
@@ -34,8 +35,8 @@ function mix() {
     for (const [node, hz] of [[filter, 480], [effectFilter, 1800]]) {
       node.frequency.cancelScheduledValues(t)
       node.frequency.setTargetAtTime(hz, t, 0.04)
-      node.frequency.setValueAtTime(hz, t + 0.4)
-      node.frequency.exponentialRampToValueAtTime(18000, t + 0.8)
+      node.frequency.setValueAtTime(hz, t + deathHold)
+      node.frequency.exponentialRampToValueAtTime(18000, t + deathDuration)
     }
   } else {
     // An immediate retry must cancel the pending death ramps.

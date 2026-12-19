@@ -1,13 +1,16 @@
 import { MathUtils, Vector3 } from 'three'
 import { STEP } from './sim.js'
 
+export const deathHold = 0.6
 export const deathDuration = 1
+const rampDuration = deathDuration - deathHold
+const slowRate = 0.2
 
-// Integrate the speed curve so a frame crossing either boundary stays accurate.
-// Hold 20% speed for 0.4 s, ramp to full speed by 0.8 s, then play out normally.
+// Integrate the linear return to full speed, including frames that straddle the hold.
 export function deathMotion(age) {
-  const ramp = MathUtils.clamp(age - 0.4, 0, 0.4)
-  return 0.2 * age + ramp * ramp + 0.8 * Math.max(0, age - 0.8)
+  const ramp = MathUtils.clamp(age - deathHold, 0, rampDuration)
+  const extra = (ramp * ramp) / (2 * rampDuration) + Math.max(0, age - deathDuration)
+  return slowRate * age + (1 - slowRate) * extra
 }
 
 export function advanceDeath(game, from, to) {
@@ -25,7 +28,7 @@ export function advanceDeath(game, from, to) {
 const target = new Vector3()
 export function focusDeath(cam, player, age) {
   // The render camera starts each frame as a fresh copy of the gameplay camera.
-  const push = MathUtils.smoothstep(age, 0, 0.8)
+  const push = MathUtils.smoothstep(age, 0, deathDuration)
   cam.worldToLocal(target.set(player.x, 0.8, player.y))
   cam.translateX(target.x * 0.15 * push)
   cam.translateY(target.y * 0.15 * push)

@@ -4,17 +4,18 @@ import { OrthographicCamera, PerspectiveCamera, Vector3 } from 'three'
 import { advanceDeath, deathMotion, focusDeath } from '../src/death.js'
 import { STEP } from '../src/sim.js'
 
-test('death holds 20% speed for 400 ms and reaches full speed after another 400 ms', () => {
+test('death holds 20% speed for 600 ms and reaches full speed after another 400 ms', () => {
   const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8)
   close(deathMotion(0.4), 0.08)
-  close(deathMotion(0.6), 0.16)
-  close(deathMotion(0.8), 0.32)
-  close(deathMotion(1), 0.52)
+  close(deathMotion(0.6), 0.12)
+  close(deathMotion(0.8), 0.20)
+  close(deathMotion(1), 0.36)
+  close(deathMotion(1.1), 0.46)
   for (const fps of [24, 60, 144]) {
     let time = 0
     const game = { shots: [], afterDeath(dt) { time += dt } }
     for (let i = 0; i < fps; i++) advanceDeath(game, i / fps, (i + 1) / fps)
-    close(time, Math.floor(0.52 / STEP) * STEP)
+    close(time, Math.floor(0.36 / STEP) * STEP)
   }
 })
 
@@ -29,7 +30,7 @@ test('the camera push brings an off-center player closer to the center on foot a
       return Math.hypot(p.x, p.y)
     }
     const start = distance()
-    focusDeath(cam, player, 0.8)
+    focusDeath(cam, player, 1)
     assert.ok(distance() < start)
     assert.equal(cam.zoom, 1.08)
   }

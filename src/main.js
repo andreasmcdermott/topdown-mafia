@@ -623,7 +623,8 @@ function draw(now) {
         endingAge = Math.min(deathDuration, endingAge + realDt)
         const motion = advanceDeath(game, previous, endingAge)
         // Leave 160 ms for the bullet-time tint to fade as speed returns to normal.
-        if (previous < 0.64 && endingAge >= 0.64) document.body.classList.remove('slow')
+        const fadeStart = deathDuration - 0.16
+        if (previous < fadeStart && endingAge >= fadeStart) document.body.classList.remove('slow')
         view.update(motion, dt, pointer, endingAge)
         if (endingAge >= deathDuration) show(game.status)
       }
