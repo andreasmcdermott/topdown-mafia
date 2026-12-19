@@ -436,13 +436,15 @@ test('pistol rows alternate across help, a throw, pickup, empty magazines and re
   await magazines(8, 8)
 })
 
-test('mouse capture confines aim, keeps Pause clickable and releases for menus and focus loss', async ({ page }) => {
-  // Headless Chrome can deny native capture. Reproduce locked events with frozen
-  // client coordinates and a browser-initiated unlock that consumes Escape.
+async function mockCapture(page) {
+  // Chrome may deny capture in headless mode. Simulate frozen client
+  // coordinates and count requests, including redundant reacquisitions.
   await page.addInitScript(() => {
     let locked = null
+    window.requests = 0
     Object.defineProperty(document, 'pointerLockElement', { get: () => locked })
     HTMLCanvasElement.prototype.requestPointerLock = async function () {
+      window.requests++
       locked = this
       document.dispatchEvent(new Event('pointerlockchange'))
     }
@@ -450,32 +452,62 @@ test('mouse capture confines aim, keeps Pause clickable and releases for menus a
       locked = null
       document.dispatchEvent(new Event('pointerlockchange'))
     }
+    window.mouse = (type, movementX = 0, movementY = 0) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: 500, clientY: 500, movementX, movementY })
+      document.getElementById('game').dispatchEvent(event)
+    }
+    window.aimAt = (selector, fraction = 0.5) => {
+      mouse('mousemove', -5000, -5000)
+      const rect = document.querySelector(selector).getBoundingClientRect()
+      mouse('mousemove', rect.x + rect.width * fraction, rect.y + rect.height / 2)
+    }
+    window.press = (selector) => {
+      aimAt(selector)
+      mouse('mousedown')
+      mouse('mouseup')
+    }
   })
+}
+
+test('one capture covers Pause, settings, help, level changes and restart until Escape or blur', async ({ page }) => {
+  await mockCapture(page)
   await page.goto('/')
   const captured = () => page.evaluate(() => document.pointerLockElement?.id ?? null)
+  const cursor = page.locator('#menu-cursor')
   await page.getByRole('button', { name: 'Start game' }).click()
   expect(await captured()).toBe('game')
-  await page.evaluate(() => {
-    const canvas = document.getElementById('game')
-    const move = (movementX, movementY) =>
-      canvas.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX, movementY }))
-    move(-5000, -5000)
-    move(5000, 5000)
-    const rect = document.querySelector('.pause').getBoundingClientRect()
-    move(rect.x + rect.width / 2 - innerWidth + 1, rect.y + rect.height / 2 - innerHeight + 1)
-    canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 500, clientY: 500 }))
-  })
+  await page.evaluate(() => press('.pause'))
   await expect(page.getByText('Paused')).toBeVisible()
   await expect(page.locator('#shot-count')).toHaveText('0 / 0')
-  expect(await captured()).toBeNull()
-  await page.getByRole('button', { name: 'Resume' }).click()
-  expect(await captured()).toBe('game')
+  await expect(cursor).toBeVisible()
+  await page.evaluate(() => press('#options [data-action=settings]'))
+  await page.evaluate(() => {
+    aimAt('#music', 0.8)
+    mouse('mousedown')
+    aimAt('#music', 0.2)
+    mouse('mouseup')
+  })
+  await expect(page.locator('#music')).toHaveValue('20')
+  await page.evaluate(() => press('#options [data-action=back]'))
+  await page.evaluate(() => press('#options [data-action=resume]'))
+  await expect(cursor).toBeHidden()
   await page.keyboard.press('h')
-  expect(await captured()).toBeNull()
+  await expect(cursor).toBeVisible()
   await page.keyboard.press('h')
+  await page.keyboard.press('p')
+  await expect(cursor).toBeVisible()
+  await page.keyboard.press('p')
+  await expect(cursor).toBeHidden()
+  await page.keyboard.press('Backspace')
+  await page.evaluate(() => press('.pause'))
+  await page.evaluate(() => press('#options [data-action=levels]'))
+  await page.evaluate(() => press('#levels [data-action=freight] span'))
+  await expect(page.locator('#room')).toHaveText('Receiving')
   expect(await captured()).toBe('game')
+  expect(await page.evaluate(() => window.requests)).toBe(1)
   await page.evaluate(() => document.exitPointerLock())
   await expect(page.getByText('Paused')).toBeVisible()
+  await expect(cursor).toBeHidden()
   await page.getByRole('button', { name: 'Resume' }).click()
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await expect(page.getByText('Paused')).toBeVisible()
@@ -505,6 +537,7 @@ test('denied capture keeps mouse input active and a later click can capture', as
 })
 
 test('the death screen counts a shot that lands after the usual transition', async ({ page }) => {
+  await mockCapture(page)
   // Stage a trade and slow the outgoing round so it is still in flight after 1.32 seconds.
   await page.route('**/src/sim.js*', async (route) => {
     const response = await route.fetch()
@@ -527,4 +560,9 @@ test('the death screen counts a shot that lands after the usual transition', asy
   await expect(page.locator('#score')).toHaveText('1 / 24')
   await expect(page.locator('#shot-count')).toHaveText('1 / 1')
   await expect(page.locator('#accuracy')).toHaveText('100%')
+  await expect(page.locator('#menu-cursor')).toBeVisible()
+  await page.evaluate(() => press('#options [data-action=again]'))
+  await expect(page.locator('#menu-cursor')).toBeHidden()
+  await expect(page.locator('#ammo span')).toHaveText('16')
+  expect(await page.evaluate(() => window.requests)).toBe(1)
 })

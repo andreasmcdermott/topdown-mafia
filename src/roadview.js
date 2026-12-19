@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { droplets } from './blood.js'
 import { gunlight } from './gunlight.js'
 import { bridge, rider, vehicle, barrier, tollBooth } from './bridge.js'
 import { duckCooldown, getaway, passengerSeat, reloadSeconds, roadCenter } from './road.js'
@@ -19,7 +20,8 @@ function debris(scene) {
     512,
   )
   parts.frustumCulled = fumes.frustumCulled = false
-  scene.add(parts, fumes)
+  const spray = droplets(512)
+  scene.add(parts, fumes, spray)
   const transform = new T.Object3D(),
     tint = new T.Color()
   let bits = []
@@ -65,7 +67,7 @@ function debris(scene) {
     const crash = e.type === 'crash'
     const glass = e.type === 'glass'
     if (!blood && !firing && !crash && !glass && !['smash', 'metal', 'impact'].includes(e.type)) return
-    const count = crash ? 145 : firing ? 14 : glass ? 60 : 35
+    const count = crash ? 145 : firing ? 14 : glass ? 60 : blood ? 68 : 35
     for (let j = 0; j < count; j++) {
       const a = e.dir + (Math.random() - 0.5) * (blood ? 2 : firing ? 1 : 5.5)
       const speed = 2 + Math.random() * (crash ? 11 : 6)
@@ -95,10 +97,11 @@ function debris(scene) {
         vx: Math.cos(a) * speed - (crash ? 5 : 0),
         vy: Math.sin(a) * speed,
         up: Math.random() * (crash ? 9 : 4) - 1,
-        width: chunk ? 0.15 : shard ? 0.074 : blood ? 0.075 : 0.036,
+        width: chunk ? 0.15 : shard ? 0.074 : blood ? 0.024 + Math.random() * 0.079 : 0.036,
         life: firing ? 0.07 : 0.32 + Math.random() * (crash ? 0.75 : 0.41),
         shard,
         chunk,
+        blood,
       })
     }
   }
@@ -125,7 +128,7 @@ function debris(scene) {
   function tick(dt, speed) {
     lighting.tick(dt)
     bits = bits.filter((p) => (p.life -= dt) > 0).slice(-512)
-    parts.count = fumes.count = 0
+    parts.count = fumes.count = spray.count = 0
     bits.forEach((p) => {
       p.x += dt * p.vx
       p.vx -= dt * (p.vx + speed) * 2.4
@@ -138,20 +141,26 @@ function debris(scene) {
         p.vx = -speed
       }
       transform.position.set(p.x, p.h, p.y)
-      transform.rotation.set(p.shard || p.chunk ? p.life * 13 : 0, -p.a, p.up * 0.14)
+      transform.rotation.set(p.shard || p.chunk ? p.life * 13 : 0, -p.a, p.up * 0.14, 'XYZ')
       transform.scale.set(p.width * (p.shard ? 1.6 : 3), p.shard ? 0.014 : p.width, p.width)
       if (p.spray) transform.scale.set(p.width, 0.24, p.width)
+      if (p.blood) {
+        const speed = Math.sqrt(p.vx ** 2 + p.vy ** 2)
+        transform.rotation.set(0, -Math.atan2(p.vy, p.vx), Math.atan2(p.up, speed), 'YXZ')
+        transform.scale.set(p.width * Math.min(5, 1 + speed * 0.48), p.width, p.width)
+      }
       if (p.smoke) {
         const size = Math.sin((p.life * Math.PI) / 0.46) * 0.245
         transform.scale.setScalar(size)
         transform.rotation.x = p.life * 4
       }
       transform.updateMatrix()
-      const batch = p.smoke ? fumes : parts
+      const batch = p.smoke ? fumes : p.blood ? spray : parts
       batch.setMatrixAt(batch.count, transform.matrix)
       batch.setColorAt(batch.count++, tint.setHex(p.color))
     })
-    for (const batch of [parts, fumes]) {
+    for (const batch of [parts, fumes, spray]) {
+      if (!batch.count) continue
       batch.instanceMatrix.needsUpdate = true
       if (batch.instanceColor) batch.instanceColor.needsUpdate = true
     }
@@ -162,6 +171,7 @@ function debris(scene) {
     tick,
     reset() {
       lighting.reset()
+      parts.count = fumes.count = spray.count = 0
       bits = []
     },
   }

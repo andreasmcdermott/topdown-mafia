@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { advanceParticle, ceramic, floor, liquid, metal, particleGrid } from './particles.js'
+import { droplets, stainGeometry } from './blood.js'
 import { gunlight } from './gunlight.js'
 import { combatHeight, marlowe } from './level.js'
 import { hitBox, shotHeight } from './sim.js'
@@ -14,7 +15,8 @@ const particleLimit = 1400
 const rubbleLimit = 1200
 const markLimit = 4800
 const holeLimit = 420
-const reds = [0x98000d, 0xc20916, 0x780716, 0xe3111a, 0x76000d]
+const reds = [0xb00618, 0xe81021, 0x8c0313, 0xff2630, 0xc70419]
+const stains = [0x920616, 0xaa0b19, 0x780514, 0xb80913]
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
 const dummy = new T.Object3D(),
   color = new T.Color()
@@ -53,14 +55,19 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     scene.add(buf)
     return buf
   }
-  const marks = batch(new T.CylinderGeometry(1, 1, 1, 9), markLimit)
+  const marks = batch(stainGeometry(), markLimit, new T.MeshStandardMaterial({
+    roughness: 0.35, vertexColors: true,
+  }))
+  marks.setColorAt(0, color)
+  marks.receiveShadow = true
+  const spreading = new Map()
   const holes = batch(chipGeometry(), holeLimit * 2)
   const probe = new T.Raycaster()
   probe.far = 0.85
   marks.name = 'Floor stains'
   holes.name = 'Bullet holes'
-  const spray = batch(new T.BoxGeometry(), particleLimit)
-  spray.name = 'Droplets'
+  const spray = droplets(particleLimit)
+  scene.add(spray)
   const sparks = batch(
     new T.CylinderGeometry(0.55, 0.02, 1, 5).rotateZ(-Math.PI / 2),
     particleLimit,
@@ -93,7 +100,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     holeIndex = 0,
     markIndex = 0,
     parts = []
-  function stain(x, y, r, len, a, c, height = 0.027, tilt = 0) {
+  function stain(x, y, r, len, a, c, height = 0.027, tilt = 0, duration = 0) {
     // Keep the entire footprint of broad pools inside the exterior walls.
     if (!tilt) {
       const edge = Math.min(x - bounds.left, bounds.right - x, y - bounds.top, bounds.bottom - y)
@@ -101,8 +108,16 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       len = Math.min(edge, len)
       r = Math.min(edge, r)
     }
+    if (r <= 0 || len <= 0) return
     const slot = markIndex++ % markLimit
-    draw(marks, slot, x, height + (slot % 10) * 0.00043, y, len, 0.002, r, a, c, tilt)
+    height += (slot % 10) * 0.00043
+    spreading.delete(slot)
+    if (duration) {
+      spreading.set(slot, { x, y, r, len, a, c, height, duration, age: 0 })
+      r *= 0.12
+      len *= 0.12
+    }
+    draw(marks, slot, x, height, y, len, 0.002, r, a, c, tilt)
     update(marks, Math.min(markIndex, markLimit))
   }
   function splash(p) {
@@ -114,7 +129,8 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     const u = side ? block.x + normal * (block.w / 2 + 0.003) : x
     const v = side ? y : block.y + normal * (block.h / 2 + 0.003)
     const height = Math.min(1.065, h)
-    stain(u, v, p.r * 1.35, p.r, side ? Math.PI / 2 : 0, p.c, height, Math.PI / 2)
+    const tilt = (side ? -normal : normal) * Math.PI / 2
+    stain(u, v, p.r * rnd(1.3, 3.6), p.r, side ? Math.PI / 2 : 0, pick(stains), height, tilt)
   }
   function fragment(batch, slot, p) {
     draw(batch, slot, p.x, p.h, p.y, p.r * p.aspect, p.r * 0.56, p.r * 0.85, p.dir, p.c, 0, p.tilt)
@@ -169,8 +185,8 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
   function pool(x, y, game) {
     for (let i = 0; i < 43; i++) {
       const a = rnd(-Math.PI, Math.PI),
-        s = rnd(0, 0.72),
-        r = rnd(0.085, 0.34)
+        s = rnd(0, 0.65),
+        r = (0.68 - s * 0.72) * rnd(0.56, 0.93)
       const end = { x: x + s * Math.cos(a), y: y + s * Math.sin(a) }
       if (!game.clear({ x, y }, end)) continue
       // The centre can be clear while a wide pool reaches through a thin partition.
@@ -186,19 +202,35 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
         Math.min(edge, r),
         Math.min(edge, r * rnd(0.9, 1.76)),
         a,
-        pick([0x550811, 0x68040b, 0x75070e]),
+        pick([0x650414, 0x740314, 0x7c0712]),
+        0.027, 0, rnd(0.32, 0.69),
       )
     }
   }
-  function puff(x, y, h, angle, fire, burst) {
-    const count = burst ? 10 : fire ? 3 : 5
+  function spreadPools(dt) {
+    if (!spreading.size) return
+    for (const [slot, p] of spreading) {
+      p.age += dt
+      const growth = 1 - 0.88 * Math.max(0, 1 - p.age / p.duration) ** 2
+      draw(marks, slot, p.x, p.height, p.y, p.len * growth, 0.002, p.r * growth, p.a, p.c)
+      if (p.age >= p.duration) spreading.delete(slot)
+    }
+    update(marks, marks.count)
+  }
+  function puff(x, y, h, angle, type) {
+    const burst = type === 'smash', fire = type === 'fire', blood = type === 'blood'
+    const count = blood ? 16 : burst ? 10 : fire ? 3 : 5
     for (let i = 0; i < count; i++) {
       if (clouds.length === puffLimit) clouds.shift()
       const dir = angle + rnd(-1, 1) * (fire ? 0.42 : burst ? Math.PI : 1.3)
-      const speed = rnd(0.65, fire ? 3.8 : 2.4)
+      const speed = blood ? rnd(1.8, 6.1) : rnd(0.65, fire ? 3.8 : 2.4)
       clouds.push({
         x, y, h, dir, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, vh: rnd(0.44, 1.55),
-        age: 0, life: rnd(0.37, burst ? 1 : 0.74), r: rnd(0.22, burst ? 0.73 : 0.49), fire,
+        age: 0,
+        life: blood ? rnd(0.21, 0.41) : rnd(0.37, burst ? 1 : 0.74),
+        r: rnd(0.22, burst ? 0.73 : 0.49),
+        tint: blood ? pick(reds) : fire ? 0xc2c7d3 : 0xf5d4a6,
+        opacity: blood ? 0.45 : fire ? 0.22 : 0.33,
       })
     }
   }
@@ -214,8 +246,8 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       p.vy *= drag
       const r = p.r * (0.28 + Math.sqrt(t))
       draw(smoke, n, p.x, p.h, p.y, r, 0.74 * r, r, p.dir + t, null)
-      color.setHex(p.fire ? 0xc2c7d3 : 0xf5d4a6)
-      rgba.setXYZW(n, color.r, color.g, color.b, (1 - t) ** 2 * (p.fire ? 0.22 : 0.33))
+      color.setHex(p.tint)
+      rgba.setXYZW(n, color.r, color.g, color.b, (1 - t) ** 2 * p.opacity)
       clouds[n++] = p
     }
     clouds.length = n
@@ -247,15 +279,15 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       y += reach * dy
       h = 1.37
     }
+    puff(x, y, h, angle, e.type)
     if (!blood) {
-      puff(x, y, h, angle, fire, burst)
       const strength = e.gun === 'Duet' ? 1.35 : e.gun === 'Twins' ? 0.83 : 1
       if (!burst) lighting.flash(x, y, h, angle, fire ? strength : hard ? 1 : 0.72, !fire)
     }
     for (let i = 0; i < n; i++) {
       // A tight jet carries the impact direction, with a wider mist and a little backspray.
-      const jet = blood && i % 3 === 0
       const back = blood && i % 7 === 1
+      const jet = blood && !back && i % 3 === 0
       const spread = burst ? Math.PI : fire ? 0.48 : jet ? 0.38 : 1.25
       const dir = angle + (back ? Math.PI : 0) + rnd(-spread, spread)
       const spark = fire || (!blood && !burst && i % (hard ? 3 : 2) !== 0)
@@ -276,7 +308,9 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
         spark,
         blood, jet, hops: 0, spin: rnd(-16, 16), tilt: 0,
         c: pick(blood ? reds : spark ? brass : debris),
-        r: spark ? rnd(0.026, 0.062) : rnd(0.021, burst ? 0.118 : jet ? 0.081 : blood ? 0.059 : 0.072),
+        r: blood
+          ? 0.019 + Math.random() ** 1.55 * (jet ? 0.084 : 0.055)
+          : spark ? rnd(0.026, 0.062) : rnd(0.021, burst ? 0.118 : 0.072),
       })
     }
     if (parts.length > particleLimit) parts = parts.slice(-particleLimit)
@@ -285,6 +319,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     lighting.tick(dt)
     grid.begin(game)
     drift(dt)
+    spreadPools(dt)
     // Only breakable supports can disappear beneath resting debris.
     for (const [slot, p] of resting) {
       if (p.rest.hp !== 0) continue
@@ -305,8 +340,16 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       if (p.rest) {
         if (p.blood && !Number.isFinite(p.rest.hp)) {
           const height = p.rest === floor ? 0.027 : p.h - radius + 0.009
-          const length = p.r * (p.jet ? rnd(2.2, 4.1) : rnd(1.1, 2.84))
-          stain(p.x, p.y, p.r, length, p.dir, p.c, height)
+          const length = p.r * (p.jet ? rnd(1.8, 4.2) : rnd(1, 1.8))
+          const tint = pick(stains)
+          stain(p.x, p.y, p.r * 1.16, length, p.dir, tint, height)
+          // A fast splash sheds a smaller spot beside the main streak.
+          if (p.jet && p.rest === floor && p.r > 0.04) {
+            const a = p.dir + (p.spin > 0 ? 1 : -1) * rnd(0.6, 1.65)
+            const d = rnd(2.4, 4.1) * p.r
+            const end = { x: p.x + d * Math.cos(a), y: p.y + d * Math.sin(a) }
+            if (game.clear(p, end)) stain(end.x, end.y, p.r * 0.42, p.r * 0.68, a, tint)
+          }
         } else if (!p.blood && !p.spark) settle(p)
         return false
       }
@@ -324,19 +367,13 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
         fragment(bits, idx++, p)
         return true
       }
-      draw(
-        spray,
-        sprayIndex++,
-        p.x,
-        p.h,
-        p.y,
-        p.r * (p.jet ? 3.9 : 2.1),
-        p.r,
-        p.r,
-        p.dir,
-        p.c,
-        p.tilt,
-      )
+      // Align the drop to the ballistic arc and let it round off as it slows.
+      const planar = Math.sqrt(p.vx ** 2 + p.vy ** 2)
+      const speed = Math.sqrt(planar ** 2 + p.vh ** 2)
+      const stretch = 1 + speed * (p.jet ? 0.57 : 0.29)
+      const width = p.r * 1.24
+      draw(spray, sprayIndex++, p.x, p.h, p.y, p.r * stretch, width, width,
+        p.dir, p.c, 0, Math.atan2(p.vh, planar))
       return true
     })
     update(sparks, sparkIndex)
@@ -370,6 +407,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     reset() {
       parts = []
       resting.clear()
+      spreading.clear()
       rubbleIndex = holeIndex = markIndex = 0
       rubble.count = holes.count = marks.count = bits.count = spray.count = streaks.count = 0
       clouds.length = smoke.count = sparks.count = 0

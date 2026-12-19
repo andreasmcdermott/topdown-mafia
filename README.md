@@ -32,14 +32,14 @@ The 54 × 30 metre floor has 19 automatic doors. Start in the quiet lobby and he
 | Slow time | Hold Shift | Hold LT / L2 |
 | Throw to stun | Right click | RB / R1 |
 | Pick up, swap or steal | E near a drop or stunned guard | X / Square |
-| Pause or resume | Esc | Start / Options |
+| Pause or resume | P / Esc | Start / Options |
 | How to play | H | Pause, then select How to play |
 | Restart | Backspace | Y / Triangle |
 | Menu | W and S or arrows, Enter, Esc | D-pad or left stick, A / Cross, B / Circle |
 
-Mouse play captures the cursor inside the game, including in windowed mode. Press **Esc** to pause and release it. If your browser requires another click after resuming, click inside the game to recapture. Aiming still works if the browser blocks capture.
+Mouse play captures the cursor inside the game, including in windowed mode. **P** and the pause button keep the mouse captured. A separate menu cursor lets you adjust settings, retry or switch levels without moving your aim or triggering another capture notice. **Esc** releases the mouse and pauses active play. Switching windows also releases it. The browser may show its notice when you capture the mouse again. If capture is unavailable, aiming and menus still work with the native mouse.
 
-Open **How to play** from either menu or press **H** during play. The guide pauses the game. Press **H** or **Esc** to return.
+Open **How to play** from either menu or press **H** during play. The guide pauses the game. Press **H** again to return.
 
 The sliders icon on the title screen and **Settings** on the pause menu control difficulty, music, effects and guard callouts. Use the mouse or select a row and adjust it with the left and right arrow keys or D-pad. The speaker icon mutes all sound. Settings are remembered when browser storage is available.
 
@@ -97,7 +97,7 @@ Pistols and Orchestra eject spinning brass on every shot. The Duet ejects both s
 
 Gunfire briefly lights up nearby walls and furniture. Watch for tapered sparks and plaster chips on masonry, longer splinters on wood and a drifting puff of dust after a hit. The nearest candle flickers and lights the tabletop until it tips.
 
-Vase fragments, sparks and casings bounce off walls, closed doors and furniture. Blood splashes against walls and runs down to the floor. Debris can land on a desk or fall off a crate when it breaks. Open doorways let particles through.
+Vase fragments, sparks and casings bounce off walls, closed doors and furniture. Faceted blood drops stretch along their flight paths, splash on walls and leave irregular marks on landing. A darker pool spreads beneath a fallen character. Debris can land on a desk or fall off a crate when it breaks. Open doorways let particles through.
 
 Bullets leave holes on the [vertical faces of walls and pillar shafts](previews/BulletHoles.jpg). The overhead camera hides some marks on the far sides. The outer stones of each pillar can fly off and bounce across the floor. The central shaft keeps blocking movement, shots and sight. The most recent 420 bullet holes remain until the round resets.
 

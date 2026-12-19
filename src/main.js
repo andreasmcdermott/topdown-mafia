@@ -1,4 +1,5 @@
 import './style.css'
+import { menuCursor } from './menuCursor.js'
 import * as T from 'three'
 import { loadModels } from './assets.js'
 import { street } from './street.js'
@@ -17,6 +18,7 @@ const paths = import.meta.glob('../models/*.glb', {
   eager: true,
 })
 const $ = (id) => document.getElementById(id)
+const cursor = menuCursor($('menu-cursor'), $('overlay'))
 const maps = [marlowe, river, freight, getaway]
 const views = new Map()
 const difficultyNames = Object.keys(difficulties)
@@ -144,10 +146,12 @@ function guide(map) {
         ['Duck', 'Space', 'A / Cross'],
         [$('manual-time').textContent, 'Hold Shift', 'Hold LT / L2'],
       ]
-  rows.push(['Pause', 'Esc', 'Start'], ['Restart', 'Backspace', 'Y / Triangle'])
+  rows.push(['Pause', 'P / Esc', 'Start'], ['Restart', 'Backspace', 'Y / Triangle'])
   $('road-controls').innerHTML = rows.map((row) => '<tr><td>' + row.join('</td><td>') + '</td></tr>').join('')
 }
 function show(mode) {
+  const fromGame = phase === 'play' || phase === 'ending'
+  cursor.hide()
   phase = mode
   setMix(mode, mode === 'play' && game.slow)
   clear()
@@ -163,10 +167,6 @@ function show(mode) {
   document.body.classList.toggle('live', live)
   document.body.classList.toggle('slow', live && game.slow)
   if (live && !pointer.pad) captureMouse()
-  if (!live && mouseLocked()) {
-    hadCapture = false
-    document.exitPointerLock()
-  }
   const drive = game.map === getaway
   const chase = game.map === river
   if (!live) motor(null)
@@ -247,6 +247,10 @@ function show(mode) {
       .join('')
   }
   if (pointer.pad || mode === 'levels') highlight(mode === 'levels' ? maps.indexOf(game.map) : 0)
+  if (!playing && mouseLocked() && !pointer.pad) {
+    $('overlay').scrollTop = 0
+    cursor.show(fromGame ? options()[0] : null)
+  }
 }
 function start(map = game.map) {
   const drive = map === getaway
@@ -331,6 +335,11 @@ document.addEventListener('click', (e) => {
   }
 })
 const mouseLocked = () => document.pointerLockElement === $('game')
+const inMenu = () => !['loading', 'play', 'ending'].includes(phase)
+function releaseMouse() {
+  cursor.hide()
+  if (mouseLocked()) document.exitPointerLock()
+}
 let capturing = false
 let hadCapture = false
 async function captureMouse() {
@@ -350,10 +359,12 @@ document.addEventListener('pointerlockchange', () => {
   const previouslyLocked = hadCapture
   hadCapture = mouseLocked()
   if (hadCapture) {
-    if (phase !== 'play') document.exitPointerLock()
-  } else if (previouslyLocked && phase === 'play') {
+    if (!document.hasFocus()) releaseMouse()
+    else if (inMenu() && !pointer.pad) cursor.show(options()[0])
+  } else {
+    cursor.hide()
     // Browsers can consume Escape themselves, without sending a keydown.
-    show('pause')
+    if (previouslyLocked && phase === 'play') show('pause')
   }
 })
 function moveCursor(x, y) {
@@ -363,14 +374,25 @@ function moveCursor(x, y) {
 window.addEventListener('mousemove', (e) => {
   if (mouseLocked()) {
     if (!e.movementX && !e.movementY) return
-    moveCursor(pointer.x + e.movementX, pointer.y + e.movementY)
-    pointer.moved = performance.now()
+    if (inMenu()) {
+      if (pointer.pad) cursor.show(options()[select])
+      cursor.move(e.movementX, e.movementY)
+    } else {
+      moveCursor(pointer.x + e.movementX, pointer.y + e.movementY)
+      pointer.moved = performance.now()
+    }
   } else moveCursor(e.clientX, e.clientY)
   pointer.pad = false
   if (phase !== 'play') for (const b of options()) b.classList.remove('focus')
 })
 // Mouse events report a second button press even while the first is held.
 window.addEventListener('mousedown', (e) => {
+  if (mouseLocked() && inMenu() && e.target === $('game') && e.button === 0) {
+    if (pointer.pad) cursor.show(options()[select])
+    pointer.pad = false
+    cursor.down()
+    return
+  }
   if (phase === 'play' && (e.button === 0 || e.button === 2) && e.target === $('game')) {
     pointer.pad = false
     if (!mouseLocked()) {
@@ -390,9 +412,12 @@ window.addEventListener('mousedown', (e) => {
   }
 })
 window.addEventListener('mouseup', (e) => {
-  if (!e.button) pointer.down = false
+  if (e.button !== 0) return
+  pointer.down = false
+  if (mouseLocked() && inMenu()) cursor.up()
 })
 window.addEventListener('pointercancel', () => {
+  cursor.cancel()
   pointer.down = false
 })
 window.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -429,7 +454,16 @@ window.addEventListener('keydown', (e) => {
     action(phase === 'how' ? 'back' : 'how')
     return
   }
+  if (k === 'KeyP' && (phase === 'play' || phase === 'pause')) {
+    cancel()
+    return
+  }
   if (k === 'Escape') {
+    if (mouseLocked()) {
+      if (phase === 'play') show('pause')
+      releaseMouse()
+      return
+    }
     cancel()
     return
   }
@@ -459,10 +493,12 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code))
 window.addEventListener('blur', () => {
   clear()
+  releaseMouse()
   if (phase === 'play') show('pause')
 })
 window.addEventListener('gamepaddisconnected', () => {
   if (pointer.pad && phase === 'play') show('pause')
+  if (pointer.pad && inMenu() && mouseLocked()) cursor.show(options()[select])
   pointer.pad = false
   prevButtons = []
 })
@@ -478,7 +514,10 @@ function readInput() {
   const [x, y] = stick(pad?.axes[0], pad?.axes[1]),
     [u, v] = stick(pad?.axes[2], pad?.axes[3])
   if (x || y || u || v || buttons.some((b, i) => b && !prevButtons[i])) {
-    if (!pointer.pad) padYaw = game.player.yaw
+    if (!pointer.pad) {
+      padYaw = game.player.yaw
+      cursor.hide()
+    }
     pointer.pad = true
   }
   if (u || v) padYaw = Math.atan2(v, u)
@@ -509,6 +548,7 @@ function readInput() {
   }
 }
 function resize() {
+  cursor.move()
   moveCursor(pointer.x, pointer.y)
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio, Math.sqrt(3100000 / (innerWidth * innerHeight))))
   renderer.setSize(innerWidth, innerHeight, false)

@@ -208,7 +208,7 @@ h1 b:last-child {
   inset: 5px;
   border: 1px solid #64411478;
 }
-.primary:hover,
+.primary:is(:hover,.hover),
 .primary.focus,
 .primary:focus-visible {
   filter: brightness(1.22);
@@ -235,9 +235,9 @@ h1 b:last-child {
   font-size: clamp(15px, 2.01vh, 22px);
   margin-top: 1.65vh;
 }
-.secondary:hover,
+.secondary:is(:hover,.hover),
 .secondary.focus,
-#tools button:hover,
+#tools button:is(:hover,.hover),
 .pause:hover {
   color: var(--gold);
 }
@@ -678,11 +678,11 @@ progress::-moz-progress-bar { background: currentColor; }
 #settings a,
 #settings output,
 #settings span,
-#settings button:hover,
+#settings button:is(:hover,.hover),
 #tools .focus {
   color: var(--gold);
 }
-#settings .focus {
+#settings :is(.focus,.hover) {
   outline: 1px solid var(--gold);
   outline-offset: 4px;
 }
@@ -734,7 +734,7 @@ progress::-moz-progress-bar { background: currentColor; }
   background: #0b101ce6;
   border: 1px solid #efbf7445;
 }
-#levels button:is(:hover,.focus,:focus-visible) {
+#levels button:is(:hover,.hover,.focus,:focus-visible) {
   border-color: var(--gold);
   background: linear-gradient(100deg,#583b23,#1e1b20);
 }
@@ -787,3 +787,20 @@ progress::-moz-progress-bar { background: currentColor; }
   white-space: pre;
 }
 #ram-goal.met { color: #9befce; }
+
+#menu-cursor {
+  position: fixed;
+  inset: -2px auto auto -2px;
+  width: 26px;
+  height: 32px;
+  pointer-events: none;
+  z-index: 10;
+  fill: var(--ivory);
+  stroke: var(--ink);
+  stroke-width: 2px;
+  filter: drop-shadow(0 2px 2px #0009);
+}
+#menu-cursor path + path {
+  fill: #b56f2e;
+  stroke: none;
+}
