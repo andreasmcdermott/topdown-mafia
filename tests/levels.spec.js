@@ -20,6 +20,8 @@ test('offline level picker, mode-specific help, retry and switching back to the 
   await expect(page.locator('#dodge')).toHaveClass(/active/)
   await page.keyboard.press('h')
   await expect(page.locator('#manual')).toContainText('Duck')
+  await expect(page.locator('#road-controls tr').filter({ hasText: 'Reload' }).locator('td'))
+    .toHaveText(['Reload', 'Right click', 'RB / R1'])
   await page.keyboard.up('Shift')
   await page.keyboard.press('h')
   await page.keyboard.press('Backspace')
@@ -117,8 +119,9 @@ test('gamepad navigates all four levels, ducks, fires and drives', async ({ page
   await expect(page.locator('#room')).toHaveText('River Run')
   await set(6, 7)
   await expect(page.locator('#ammo span')).not.toHaveText('16')
-  await set(6, 0)
+  await set(6, 0, 5)
   await expect(page.locator('#dodge')).toHaveClass(/active/)
+  await expect(page.locator('#gun')).toContainText('Reloading')
   await tap(9)
   await page.locator('#options [data-action=levels]').click()
   await page.locator('#levels [data-action=getaway]').click()
@@ -131,7 +134,7 @@ test('gamepad navigates all four levels, ducks, fires and drives', async ({ page
   expect(errors).toEqual([])
 })
 
-test('River Run shows both magazines empty during reload and restores both automatically', async ({
+test('River Run reloads both pistols automatically when empty and early on right-click', async ({
   page,
 }) => {
   // Give the player a straight stretch to empty a full pair uninterrupted.
@@ -153,6 +156,10 @@ test('River Run shows both magazines empty during reload and restores both autom
   await expect(page.locator('#ammo i:not(.spent)')).toHaveCount(16)
   await page.mouse.click(780, 190)
   await expect(page.locator('#ammo span')).toHaveText('15')
+  await page.mouse.click(780, 190, { button: 'right' })
+  await expect(page.locator('#gun')).toContainText('Reloading')
+  await expect(page.locator('#ammo span')).toHaveText('16')
+  await expect(page.locator('#ammo i:not(.spent)')).toHaveCount(16)
   await page.keyboard.press('Escape')
   await expect(page.locator('#shot-count')).toHaveText('0 / 17')
   expect(errors).toEqual([])

@@ -115,6 +115,29 @@ test('a single exposed hit ends River Run, ducking blocks fire, bullet time slow
   assert.ok(g.events.some((e) => e.type === 'playerHit'))
 })
 
+test('River Run can reload a partial pair while ducking without firing or restarting the timer', () => {
+  const g = new Crossing({ ...river, waves: [] }, 'Hard')
+  const p = g.player
+  g.tick({ reload: true })
+  assert.equal(p.reload, 0)
+  g.tick({ fire: true })
+  g.tick({ dodge: true, reload: true })
+  assert.ok(p.duck)
+  assert.equal(p.reload, reloadSeconds)
+  for (let i = 0; i < 1 / STEP; i++) g.tick({ fire: true, reload: true })
+  assert.equal(p.duck, 0)
+  assert.equal(p.ammo, 15)
+  assert.equal(g.fired, 1)
+  assert.ok(Math.abs(p.reload - (reloadSeconds - 1)) < 1e-8)
+  for (let i = 0; i < 0.3 / STEP; i++) g.tick({})
+  assert.equal(p.ammo, 16)
+  assert.equal(g.events.filter((e) => e.type === 'reload').length, 1)
+  assert.equal(g.events.filter((e) => e.type === 'ready').length, 1)
+  g.tick({ fire: true })
+  assert.equal(g.fired, 2)
+  assert.equal(p.side, 1)
+})
+
 test('River Run reloads both magazines repeatedly on game time and allows ducking during the reload', () => {
   const g = new Crossing({ ...river, waves: [] }, 'Hard')
   const p = g.player

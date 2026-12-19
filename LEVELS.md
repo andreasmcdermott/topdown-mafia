@@ -20,7 +20,8 @@ Ride shotgun in the red Lark for a 264-metre crossing. Your driver pulls right t
 
 Six green Regents close in from either side. Vince fires a single revolver shot. Bruno fires three rounds from a Tommy gun, marked by three gold ticks above the aiming ring. Duck as the ring turns red to avoid the entire burst, or shoot him first. Both gunmen take 0.85 s to aim on Easy, 0.60 s on Medium and 0.35 s on Hard.
 
-- Aim with the mouse or right stick. Fire with left click or RT / R2. The pistols reload automatically after 16 shots. You have unlimited spare magazines. Duck during the 1.25-second reload.
+- Aim with the mouse or right stick. Fire with left click or RT / R2.
+- Right-click or tap RB / R1 to reload both pistols early. They reload automatically when empty. You have unlimited spare magazines and can duck during the 1.25-second reload.
 - Tap Space or A / Cross to duck for half a second. The double chevron shows recovery. You cannot fire until you come back up.
 - Hold Shift or LT / L2 for bullet time. The crossing lasts 24 seconds at normal speed.
 - Survive to win. The results count gunmen down, elapsed time and accuracy. Shooting the gunman sends his sedan through the railing. Hitting the car alone damages its panels, glass and lights.

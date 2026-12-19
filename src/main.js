@@ -95,7 +95,7 @@ let select = 0,
   prevButtons = [],
   padYaw = -Math.PI / 2,
   pick = false,
-  toss = false,
+  secondary = false,
   dodgeUntil = 0,
   dodgeDirection = null,
   blockFire = false,
@@ -105,7 +105,7 @@ function clear() {
   keys.clear()
   pointer.down = false
   pick = false
-  toss = false
+  secondary = false
   dodgeUntil = 0
   dodgeDirection = null
   tap = false
@@ -149,7 +149,7 @@ function guide(map) {
   $('manual').querySelector('p:last-child').textContent = drive
     ? 'Ram gold-striped cars before the red bar fills. Their Tommy guns can wreck the Lark. Avoid green traffic and beat the clock.'
     : road
-      ? 'Duck when the ring turns red. Three marks mean a Tommy-gun burst. Traffic blocks shots. Both pistols reload automatically after 16 shots.'
+      ? 'Duck when the ring turns red. Three marks mean a Tommy-gun burst. Traffic blocks shots. Reload while ducking or let both pistols reload automatically when empty.'
       : 'Walk into doors or shoot them open. Gunfire carries through open doors to the next room. Vault low cover and flank guards while they reload.'
   if (!road) return
   const rows = drive
@@ -161,6 +161,7 @@ function guide(map) {
     : [
         ['Aim', 'Mouse', 'Right stick'],
         ['Fire', 'Left click', 'RT / R2'],
+        ['Reload', 'Right click', 'RB / R1'],
         ['Duck', 'Space', 'A / Cross'],
         [$('manual-time').textContent, 'Hold Shift', 'Hold LT / L2'],
       ]
@@ -420,7 +421,7 @@ window.addEventListener('mousedown', (e) => {
       action('pause')
       return
     }
-    if (e.button === 2) toss = true
+    if (e.button === 2) secondary = true
     else {
       pointer.down = true
       tap = true
@@ -547,7 +548,7 @@ function readInput() {
   else if (phase === 'play') {
     if (edge(0)) queueDodge(movement(x, y))
     if (edge(2)) pick = true
-    if (edge(5)) toss = true
+    if (edge(5)) secondary = true
     if (edge(3)) action('again')
   } else if (phase !== 'ending') {
     if (['menu', 'settings'].includes(phase) && (edge(14) || edge(15))) adjustLevel(edge(14) ? -1 : 1)
@@ -587,12 +588,16 @@ function draw(now) {
       const t = game.time
       while (rest >= STEP && game.status === 'playing') {
         const dodge = !!dodgeDirection || (now < dodgeUntil && !!(input.x || input.y))
-        game.tick({ ...input, ...dodgeDirection, fire: input.fire || tap, pick, throw: toss, dodge })
+        game.tick({
+          ...input, ...dodgeDirection, fire: input.fire || tap, pick, dodge,
+          throw: secondary && game.map !== river,
+          reload: secondary && game.map === river,
+        })
         if (dodge) {
           dodgeUntil = 0
           dodgeDirection = null
         }
-        toss = false
+        secondary = false
         pick = false
         tap = false
         rest -= STEP

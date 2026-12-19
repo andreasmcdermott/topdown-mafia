@@ -237,15 +237,18 @@ export class Crossing extends RoadRun {
     p.vy = (pos.y - p.y) / dt
     Object.assign(p, pos)
   }
+  startReload() {
+    const p = this.player
+    if (p.reload || p.ammo === weapons.Twins.capacity) return
+    p.reload = reloadSeconds
+    this.events.push({ type: 'reload', x: p.x, y: p.y })
+  }
   fire(target) {
     const p = this.player
     this.fired++
     p.side *= -1
     p.ammo--
-    if (!p.ammo) {
-      p.reload = reloadSeconds
-      this.events.push({ type: 'reload', x: p.x, y: p.y })
-    }
+    if (!p.ammo) this.startReload()
     const reticle =
       target && Math.hypot(target.x - p.x, target.y - p.y) > 1
         ? target
@@ -409,7 +412,8 @@ export class Crossing extends RoadRun {
       this.events.push({ type: 'dodge', x: p.x, y: p.y })
     }
     for (const e of this.enemies) this.position(e, dt)
-    if (!p.duck && input.fire && !p.cool && p.ammo) this.fire(input.target)
+    if (input.reload) this.startReload()
+    if (!p.duck && !p.reload && input.fire && !p.cool && p.ammo) this.fire(input.target)
     this.advanceShots(dt)
     if (!p.alive) this.status = 'dead'
     else if (this.distance >= this.map.length - 1e-8) this.status = 'won'
