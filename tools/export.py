@@ -40,7 +40,10 @@ def export(root, name):
 
 
 # Game-only characters stay outside the original studio lineup.
-extras = [(3, "Slug", "bruiser"), (4, "Vince", "cardsharp")]
+extras = [
+    (3, "Slug", "bruiser"), (4, "Vince", "cardsharp"),
+    (5, "Iris", "flapper"), (6, "Leon", "club regular"),
+]
 selected = [item for item in extras if f"--{item[1].lower()}-only" in sys.argv]
 for index, name, role in selected or extras:
     extra = actor(index, name + " • " + role)

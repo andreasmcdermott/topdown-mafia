@@ -163,21 +163,25 @@ Each file in **models** is a separate glTF 2.0 binary with embedded materials. R
 | Nell | Driver in a scarlet coat and feathered cloche, short double-barrel prop | 8,460 |
 | Vince | Revolver guard in a straw boater and blue waistcoat | 5,860 |
 | Slug | Bat guard in a flat cap and crossed suspenders | 5,840 |
+| Iris | Bluebird guest in a beaded fringe dress and jewelled headband | 7,224 |
+| Leon | Bluebird guest in a dinner jacket and top hat | 4,672 |
 | Regent | Green enclosed sedan with a trunk | 25,376 |
 | Lark | Red two-seat roadster with a deck spare | 27,056 |
 | Pearl, Onyx | Light and dark pistol variants | 856 each |
 | Orchestra | Walnut and blue-steel drum silhouette | 2,256 |
 | Duet | Gold-trimmed double-barrel silhouette | 1,012 |
 
-Triangle counts include the carried weapons. Each character uses a 15-bone rig with blended weights at the knees and elbows. Rook and Nell have two extra bones, **Coat** and **CoatHem**. The waist stays attached to the belt while the lower panels bend. The two clips use names such as **Nell_Idle** and **Nell_Run**. Each car has four separate wheels with hub-centered origins, ready for independent transforms. The cars have no driving physics. Materials use solid colors, metallic values and roughness. No texture files or add-ons are required to view the assets.
+Triangle counts include the carried weapons. Each character uses a 15-bone rig with blended weights at the knees and elbows. Rook and Nell have two extra bones, **Coat** and **CoatHem**. The waist stays attached to the belt while the lower panels bend. Idle and run clips use names such as **Nell_Idle** and **Nell_Run**. Each car has four separate wheels with hub-centered origins, ready for independent transforms. The cars have no driving physics. Materials use solid colors, metallic values and roughness. No texture files or add-ons are required to view the assets.
+
+Iris and Leon dance the Charleston and swing in four-beat loops at 120 BPM. The Bluebird's eight guests start on different beats. The singer, pianist and bassist have their own performance clips. Each civilian's outfit and routine are set in `src/speakeasy.js`. The wardrobe in `src/performer.js` matches Blender material names to colors and hides optional accessories with `null`.
 
 ## Scope and checks
 
-These are prototype assets. Extreme poses may still cause clothing or hands to intersect. The GLBs contain decorative props and locomotion clips. The game handles collision, aiming, hits and damage at runtime. All eleven binaries were reimported into clean Blender scenes. The checks cover rig counts, animation changes, loop closure, coat clearance against the legs in every idle and run frame, and separate wheel meshes.
+These are prototype assets. Extreme poses may still cause clothing or hands to intersect. The GLBs contain decorative props and locomotion clips. The game handles collision, aiming, hits and damage at runtime. All thirteen binaries were reimported into clean Blender scenes. The checks cover rig counts, animation changes, loop closure, coat clearance against the legs in every idle and run frame, and separate wheel meshes.
 
 ## Optional rebuild
 
-The source is in **tools**. The files above are ready to use without running these commands. Run from this folder on a copy if you have made edits. The generator replaces the named Blender scene and GLBs. To rebuild just Vince or Slug, append `-- --vince-only` or `-- --slug-only` to the export command.
+The source is in **tools**. The files above are ready to use without running these commands. Run from this folder on a copy if you have made edits. The generator replaces the named Blender scene and GLBs. To rebuild the Bluebird cast, append `-- --iris-only --leon-only` to the export command. To rebuild just Vince or Slug, append `-- --vince-only` or `-- --slug-only` to the export command.
 
 ```sh
 BLENDER=/Applications/Blender.app/Contents/MacOS/Blender

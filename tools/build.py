@@ -2,6 +2,7 @@
 
 import bpy, bmesh, math, os, sys
 from mathutils import Vector as V, Matrix, Quaternion
+from functools import partial
 from math import sin, cos, pi, radians as rad
 from pathlib import Path
 
@@ -960,19 +961,29 @@ def vince_arm(bones, tag, a, shoulder, skin):
     done()
 
 
+exec((ROOT / "tools" / "bluebird.py").read_text())
+
+
 def actor(k, name):
     global pieces
     collection(name)
     pieces = []
     big = k == 1
     lady = k == 2
-    custom = {3: (slug_costume, slug_arm), 4: (vince_costume, vince_arm)}.get(k)
+    custom = {
+        3: (slug_costume, slug_arm),
+        4: (vince_costume, vince_arm),
+        5: (iris_costume, partial(guest_arm, bare=True)),
+        6: (leon_costume, guest_arm),
+    }.get(k)
     H, W, D, hip, S = [
         (1.70, 0.279, 0.164, 0.902, 1.404),
         (1.773, 0.375, 0.222, 0.905, 1.481),
         (1.646, 0.246, 0.148, 0.913, 1.362),
         (1.718, 0.332, 0.199, 0.908, 1.438),
         (1.734, 0.264, 0.158, 0.936, 1.437),
+        (1.63, 0.239, 0.154, 0.919, 1.389),
+        (1.754, 0.298, 0.181, 0.929, 1.49),
     ][k]
     if custom:
         costume, make_arm = custom
@@ -998,11 +1009,15 @@ def actor(k, name):
         A = V((a * W * 0.476, 0, hip - 0.037))
         B = V((a * (W * 0.555 + 0.02), a * 0.086 - 0.049, 0.489))
         C = V((a * (W * 0.75 + 0.039), a * 0.155, 0.137))
+        if k in (5, 6):
+            # Symmetric, bent-knee bind pose for the dancers' alternating steps.
+            B = V((a * (W * 0.48 + 0.024), -0.137, 0.496))
+            C = V((a * (W * 0.48 + 0.05), 0, 0.137))
         T = V((C.x + 0.05 * a, C.y - 0.221, 0.056))
         bones["Thigh" + tag] = (A, B, "Hips")
         bones["Shin" + tag] = (B, C, "Thigh" + tag)
         bones["Foot" + tag] = (C, T, "Shin" + tag)
-        r = [0.126, 0.147, 0.111, 0.14, 0.115][k]
+        r = [0.126, 0.147, 0.111, 0.14, 0.115, 0.089, 0.111][k]
         joint(
             A, B, C, r, "Thigh" + tag, "Shin" + tag,
             [(-0.055, 0.66, 0.7), (0.29, 0.96, 0.98), (0.8, 0.768, 0.78),
@@ -1034,6 +1049,11 @@ def actor(k, name):
                 C,
                 R("Z", 15 * a),
             )
+        if k == 5:
+            for v in bm.verts:
+                v.co.x = C.x + 0.84 * (v.co.x - C.x)
+                v.co.y = C.y + 0.86 * (v.co.y - C.y)
+            oval(C + V((a * 0.03, -0.117, -0.032)), (0.068, 0.028, 0.022), trim, 8, 4, R("Z", 15 * a))
         if big:
             oval(C + V((a * 0.042, -0.165, -0.063)), (0.091, 0.073, 0.041), cream, 12, 6, R("Z", 15 * a))
         done()
@@ -1128,7 +1148,9 @@ def actor(k, name):
         if key is None:
             continue
         g = o.vertex_groups.new(name=key)
-        if key == "Coat":
+        if k == 5 and key == "Hips":
+            weight_fringe(o, g, hip)
+        elif key == "Coat":
             belt_group = o.vertex_groups.new(name="Spine")
             hem = o.vertex_groups.new(name="CoatHem")
             for v in o.data.vertices:
@@ -1201,25 +1223,39 @@ def animate(arm, k):
             (-0.363, 0.287, 0),
         ]
         y, z, pitch = paths[index % 16]
-        yaw = -side * 9
+        plant(tag, side, frame, side * (0.176 if wide else 0.122), y, z, pitch, -side * 9)
+
+    def plant(tag, side, frame, x, y, z, pitch, yaw, lift=0):
         foot = R("Z", yaw) @ R("X", pitch)
         b0, b1, b2 = [pb[n + tag] for n in ("Thigh", "Shin", "Foot")]
         base = b0.head.copy()
         floor = -min((foot @ (v - b2.bone.head_local)).z for v in solepts[tag])
-        goal = V((side * (0.176 if wide else 0.122), y, max(z, floor + 0.005)))
+        goal = V((x, y, max(z, floor + lift + 0.005)))
+        knee, ankle = bend_joint(base, goal, b0.length, b1.length, V((side * 0.126, -1, 0)))
+        key_chain([(b0, align(b0, knee - base)), (b1, align(b1, ankle - knee)), (b2, foot)], frame)
+
+    def reach(tag, side, frame, goal, pole=None):
+        arm, forearm = [pb[n + tag] for n in ("Arm", "Forearm")]
+        base = arm.head.copy()
+        elbow, palm = bend_joint(base, goal, arm.length, forearm.length + 0.085, pole or V((side * 0.55, 0, -1)))
+        key_chain([(arm, align(arm, elbow - base)), (forearm, align(forearm, palm - elbow))], frame)
+
+    def bend_joint(base, goal, upper, lower, forward):
         axis = goal - base
-        L = min(axis.length, b0.length + b1.length - 0.003)
+        L = min(axis.length, upper + lower - 0.003)
         axis.normalize()
-        forward = V((side * 0.126, -1, 0))
         bend = (forward - forward.dot(axis) * axis).normalized()
-        proj = (L * L + b0.length**2 - b1.length**2) / (2 * L)
-        knee = base + axis * proj + bend * math.sqrt(max(0, b0.length**2 - proj**2))
+        proj = (L * L + upper**2 - lower**2) / (2 * L)
+        joint = base + axis * proj + bend * math.sqrt(max(0, upper**2 - proj**2))
+        return joint, base + axis * L
 
-        def align(b, delta):
-            return (b.bone.tail_local - b.bone.head_local).rotation_difference(delta).to_matrix()
+    def align(b, delta):
+        return (b.bone.tail_local - b.bone.head_local).rotation_difference(delta).to_matrix()
 
-        parent = pb["Hips"].matrix.to_3x3() @ pb["Hips"].bone.matrix_local.to_3x3().inverted()
-        for b, m in [(b0, align(b0, knee - base)), (b1, align(b1, base + axis * L - knee)), (b2, foot)]:
+    def key_chain(chain, frame):
+        parent_bone = chain[0][0].parent
+        parent = parent_bone.matrix.to_3x3() @ parent_bone.bone.matrix_local.to_3x3().inverted()
+        for b, m in chain:
             rest = b.bone.matrix_local.to_3x3()
             q = (rest.inverted() @ parent.inverted() @ m @ rest).to_quaternion()
             if q.dot(b.rotation_quaternion) < 0:
@@ -1228,11 +1264,15 @@ def animate(arm, k):
             b.keyframe_insert("rotation_quaternion", frame=frame, group=b.name)
             parent = m
 
-    for title, N in [("Idle", 72), ("Run", 16)]:
+    clips = [("Idle", 72), ("Run", 16)]
+    if k in (5, 6):
+        clips.extend([("Charleston", 48), ("Swing", 48)])
+        clips.extend([("Sing", 48)] if k == 5 else [("Piano", 48), ("Bass", 48)])
+    for title, N in clips:
         run = title == "Run"
         act = bpy.data.actions.new(arm.name.split()[0] + "_" + title)
         ad.action = act
-        for frame in range(1, N + 2, 1 if run else 4):
+        for frame in range(1, N + 2, 4 if title == "Idle" else 1):
             u = (frame - 1) * 2 * pi / N
             c = cos(u)
             s = sin(u)
@@ -1249,6 +1289,12 @@ def animate(arm, k):
                     p.location = base.inverted() @ V(delta)
                     p.keyframe_insert("location", frame=frame, group=n)
 
+            if title in ("Sing", "Piano", "Bass"):
+                perform(pose, plant, reach, frame, title)
+                continue
+            if title in ("Charleston", "Swing"):
+                dance(pose, plant, reach, frame, title == "Charleston", k == 5)
+                continue
             pose(
                 "Hips",
                 0,

@@ -45,13 +45,18 @@ for file in sorted((root / "models").glob("*.glb")):
     bpy.ops.import_scene.gltf(filepath=str(file))
     sc = bpy.context.scene
     arms = [o for o in sc.objects if o.type == "ARMATURE"]
-    if file.stem in ["Bruno", "Rook", "Nell", "Slug", "Vince"]:
+    guest = file.stem in ["Iris", "Leon"]
+    if guest or file.stem in ["Bruno", "Rook", "Nell", "Slug", "Vince"]:
         assert len(arms) == 1 and len(arms[0].pose.bones) == (17 if file.stem in ["Rook", "Nell"] else 15)
         arm = arms[0]
         clearance = coat_clearance(arm) if "CoatHem" in arm.pose.bones else None
         for t in arm.animation_data.nla_tracks:
             t.mute = True
-        assert len(d["animations"]) == 2
+        expected = {"Idle", "Run"}
+        if guest:
+            expected.update(["Swing", "Charleston"])
+            expected.update(["Sing"] if file.stem == "Iris" else ["Piano", "Bass"])
+        assert {a["name"] for a in d["animations"]} == {file.stem + "_" + n for n in expected}
         for act in bpy.data.actions:
             ad = arm.animation_data
             ad.action = act

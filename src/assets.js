@@ -20,7 +20,7 @@ function tinted(mesh) {
   geom.setAttribute('color', new T.BufferAttribute(colors, 3))
   return geom
 }
-function optimize(gltf) {
+function optimize(gltf, hasWardrobe) {
   const groups = new Map(),
     remove = new Set()
   gltf.scene.traverse((o) => {
@@ -34,9 +34,16 @@ function optimize(gltf) {
   })
   for (const siblings of groups.values()) {
     const [first, ...others] = siblings
-    const geo = mergeGeometries(siblings.map(tinted))
+    const parts = siblings.map(tinted)
+    const geo = mergeGeometries(parts)
     if (!geo) continue
-    separateHat(geo, first.skeleton, surface)
+    if (hasWardrobe) {
+      // Keep material boundaries for the Bluebird wardrobe, including hats.
+      geo.userData.fabrics = siblings.map((mesh, i) => ({
+        name: mesh.material.name,
+        count: parts[i].attributes.position.count,
+      }))
+    } else separateHat(geo, first.skeleton, surface)
     first.geometry = geo
     first.material = surface
     first.frustumCulled = false
@@ -49,7 +56,8 @@ export async function loadModels(paths) {
     Object.entries(paths).map(async ([file, url]) => {
       const name = file.split('/').pop().split('.')[0]
       const asset = url instanceof ArrayBuffer ? await loader.parseAsync(url, '') : await loader.loadAsync(url)
-      optimize(asset)
+      optimize(asset, name === 'Iris' || name === 'Leon')
+      asset.scene.animations = asset.animations
       store[name] = asset
     }),
   )

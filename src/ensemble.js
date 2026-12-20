@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { person } from './assets.js'
+import { performer } from './performer.js'
 import { halo } from './geometry.js'
 import { band } from './audio.js'
 
@@ -52,9 +52,8 @@ export function costume(rig, model, tint) {
 // Patrons never take a bullet meant for a guard, block a doorway or count
 // toward the clear. The simulation moves them through the swing doors.
 export function ensemble(scene, game) {
-  const cast = game.map.civilians.map((a, i) => {
-    const rig = person(a.model)
-    costume(rig, a.model, [0x2ca997, 0x423461, 0x972c42, 0x386d8d, 0xc18e39, 0x4f7f73][i % 6])
+  const cast = game.map.civilians.map((a) => {
+    const rig = performer(a)
     halo(rig.base, 0, 0, 0.02, 1.15, 0.89, 0x150919, 0.74, true, false)
     scene.add(rig.base)
     return rig
@@ -65,22 +64,7 @@ export function ensemble(scene, game) {
       const rig = cast[i]
       rig.base.visible = a.alive
       if (!rig.base.visible) return
-      rig.update(a, dt)
-      if (g.panic) return
-      const beat = g.time * Math.PI * 4
-      const sway = Math.sin(beat * 0.5 + i)
-      rig.base.rotation.y += 0.12 * sway
-      rig.base.position.y = 0.025 * (1 + Math.sin(beat))
-      if (a.role === 'guest') {
-        rig.base.position.x += 0.13 * sway
-        return
-      }
-      const piano = a.role === 'pianist'
-      const { ArmR, ArmL, ForearmR, ForearmL } = rig.bones
-      ArmR.rotateX(piano ? 0.56 : 0.38)
-      ArmL.rotateX(piano ? 0.56 : 0.28)
-      ForearmR.rotateX((piano ? 0.82 : 1.12) + 0.16 * Math.sin(beat * 2))
-      ForearmL.rotateX((piano ? 0.82 : 0.68) - 0.16 * Math.sin(beat * 2))
+      rig.update(a, dt, g.time)
     })
   }
 }
