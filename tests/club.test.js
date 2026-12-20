@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { speakeasy } from '../src/speakeasy.js'
-import { Game, STEP, dist } from '../src/sim.js'
+import { Game, STEP, dist, hitBox } from '../src/sim.js'
 
 function assertRoute(g, from, target) {
   for (const point of g.route(from, target)) {
@@ -133,4 +133,28 @@ test('clear the Bluebird from the front via the supper room, gallery and service
   assert.equal(visited.size, speakeasy.rooms.length)
   assert.equal(g.enemies.filter((e) => !e.alive).length, 29)
   assert.ok(g.events.some((e) => e.type === 'equip'))
+})
+
+test('every guest and musician passes through the main room and leaves under the front canopy', () => {
+  const g = new Game(1929, 'Medium', speakeasy)
+  g.fire(g.player, -Math.PI / 2)
+  const crossed = new Set()
+  for (let i = 0; i < 9 / STEP; i++) {
+    g.updateDoors(STEP)
+    speakeasy.tick(g, STEP)
+    for (const c of g.civilians) {
+      if (!c.alive) continue
+      if (speakeasy.roomAt(c) === 0) crossed.add(c)
+      assert.ok(!g.panels.some((leaf) => hitBox(c, c, leaf, 0.3) <= 1), 'ran through a door panel')
+    }
+  }
+  assert.equal(crossed.size, speakeasy.civilians.length)
+  for (const c of g.civilians) {
+    assert.ok(!c.alive && c.y > speakeasy.bounds.bottom)
+    assert.ok(Math.abs(c.x - speakeasy.entrances.front[0]) < 2)
+    assert.ok(!g.actors.includes(c))
+  }
+  assert.ok(g.doors.every((d) => !d.open))
+  const retry = new Game(1929, 'Medium', speakeasy)
+  assert.ok(retry.civilians.every((c, i) => c.alive && !c.leg && !dist(c, speakeasy.civilians[i])))
 })

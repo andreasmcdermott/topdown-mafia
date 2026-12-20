@@ -301,8 +301,40 @@ export function clubProp(b, r) {
   return true
 }
 
+// Cover the street side of the threshold. The crowd runs fully underneath
+// before retiring, while the south wall still bounds the combat area.
+function frontExit(scene, b, { entrances, bounds }) {
+  const x = entrances.front[0]
+  const y = bounds.bottom
+  for (const side of [-1, 1]) {
+    const post = x + side * 2.35
+    b.box(post, y, 1.26, 0.25, 0.52, 2.52, teal)
+    b.box(post, y - 0.28, 1.26, 0.13, 0.04, 2.5, brass, 'gold')
+    halo(scene, post, y - 0.14, 1.8, 2.3, 2.3, 0xffac42, 0.7)
+  }
+  b.box(x, y + 0.87, 2.56, 5.12, 2.32, 0.24, ink)
+  for (const side of [-1, 1]) {
+    b.box(x + side * 2.48, y + 0.87, 2.7, 0.09, 2.29, 0.07, brass, 'gold')
+    for (let i = 0; i < 6; i++) b.ball(x + side * (1.1 + i * 0.23), y + 0.19, 2.71, 0.055, 0xffdf93, 'glow')
+  }
+  b.box(x, y - 0.22, 2.7, 5.05, 0.08, 0.07, brass, 'gold')
+  // Recessed teal panels and a fluted brass edge on the awning.
+  for (let i = -5; i <= 5; i++) {
+    b.box(x + i * 0.44, y + 1.22, 2.68, 0.42, 1.25, 0.04, i % 2 ? 0x143239 : 0x1b4144)
+  }
+  for (const edge of [0.56, 1.9]) b.box(x, y + edge, 2.7, 4.9, 0.034, 0.04, brass, 'gold')
+  const sign = canvasMap(320, 104, (c) => {
+    const { rect, edge, stencil } = inlay(c)
+    rect(0, 0, 320, 104, '#134339')
+    edge(4, 4, 312, 96, '#e7b662', 6)
+    stencil('E X I T', 160, 52, 72, '#fff1c1')
+  })
+  scene.add(plane(sign, 1.82, 0.59, x, y + 0.2, 2.71, true, false))
+}
+
 export function clubScene(scene, game) {
   const b = builder()
+  frontExit(scene, b, game.map)
   // The upper gallery has a brass balustrade between the two staircases.
   for (let i = -11; i <= 11; i++) {
     const x = 24 + i * 0.4

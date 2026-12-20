@@ -51,10 +51,11 @@ export function shootDoor(game, leaf, shot) {
 }
 
 export function swingDoors(game, dt) {
+  const entrants = game.panic && game.civilians ? game.actors.concat(game.civilians) : game.actors
   for (const d of game.doors) {
     const previous = d.open
     d.hold = Math.max(0, d.hold - dt)
-    for (const a of game.actors) {
+    for (const a of entrants) {
       if (!a.alive) continue
       const across = d.v ? a.x - d.x : a.y - d.y
       const along = d.v ? a.y - d.y : a.x - d.x

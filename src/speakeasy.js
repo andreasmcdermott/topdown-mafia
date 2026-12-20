@@ -3,6 +3,34 @@ import { floorPlan, rect } from './level.js'
 // All three entries have a quiet landing. The east service door is a second
 // way into the still room if the player misses the bookcase or runs dry.
 const entrances = { front: [24, 31.5], kitchen: [4, 18], alley: [51, 33] }
+
+// Stay on the carpet between the two pillars, then pass under the
+// entrance canopy. Separate lanes keep the crowd clear of Rook's spawn.
+const exit = (lane) => [[lane, 33.1], [lane, 35.35]]
+
+function evacuate(game, dt) {
+  if (!game.panic) return
+  for (const c of game.civilians) {
+    if (!c.alive) continue
+    c.delay -= dt
+    if (c.delay > 0) continue
+    // Once through the front door, keep running until the roof hides the entire rig.
+    if (c.leg === c.escape.length) {
+      c.y += c.speed * dt
+      if (c.y >= game.map.bounds.bottom + 1) c.alive = false
+      continue
+    }
+    const [x, y] = c.escape[c.leg]
+    const distance = Math.hypot(x - c.x, y - c.y)
+    c.speed = c.runSpeed
+    const step = Math.min(distance, c.speed * dt)
+    c.yaw = Math.atan2(y - c.y, x - c.x)
+    c.x += Math.cos(c.yaw) * step
+    c.y += Math.sin(c.yaw) * step
+    if (step === distance) c.leg++
+  }
+}
+
 const south = Math.PI / 2
 const north = -south
 export const speakeasy = floorPlan({
@@ -42,6 +70,7 @@ export const speakeasy = floorPlan({
     [48, 18, 'v'],
     [48, 5, 'v'],
   ],
+  tick: evacuate,
   civilians: [
     {
       model: 'Nell',
@@ -49,10 +78,7 @@ export const speakeasy = floorPlan({
       x: 24,
       y: 25.8,
       yaw: south,
-      escape: [
-        [25, 27],
-        [25, 35.35],
-      ],
+      escape: [[25, 27], ...exit(24.75)],
     },
     {
       model: 'Vince',
@@ -60,11 +86,7 @@ export const speakeasy = floorPlan({
       x: 21,
       y: 25.7,
       yaw: north,
-      escape: [
-        [21, 27],
-        [23, 29],
-        [23, 35.35],
-      ],
+      escape: [[21, 27], [23, 29], ...exit(23.2)],
     },
     {
       model: 'Bruno',
@@ -72,11 +94,7 @@ export const speakeasy = floorPlan({
       x: 27.25,
       y: 25.25,
       yaw: 2,
-      escape: [
-        [28, 27.6],
-        [26.3, 29.5],
-        [26.3, 35.35],
-      ],
+      escape: [[28, 27.6], [26.4, 29.5], ...exit(25.75)],
     },
     {
       model: 'Rook',
@@ -84,10 +102,7 @@ export const speakeasy = floorPlan({
       x: 20.3,
       y: 29.4,
       yaw: -0.85,
-      escape: [
-        [22, 31],
-        [22, 35.35],
-      ],
+      escape: [[22, 31], ...exit(22.4)],
     },
     {
       model: 'Nell',
@@ -95,10 +110,7 @@ export const speakeasy = floorPlan({
       x: 27.8,
       y: 29.7,
       yaw: -2.4,
-      escape: [
-        [25.9, 32],
-        [25.9, 35.35],
-      ],
+      escape: [[25.9, 32], ...exit(25.6)],
     },
     {
       model: 'Vince',
@@ -106,10 +118,7 @@ export const speakeasy = floorPlan({
       x: 16.6,
       y: 28.9,
       yaw: -0.35,
-      escape: [
-        [14.7, 29.5],
-        [13, 29.5],
-      ],
+      escape: [[19.4, 30], ...exit(22.25)],
     },
     {
       model: 'Bruno',
@@ -117,10 +126,8 @@ export const speakeasy = floorPlan({
       x: 31.1,
       y: 28.6,
       yaw: -2.8,
-      escape: [
-        [33.6, 29.5],
-        [35, 29.5],
-      ],
+      delay: 0.42,
+      escape: [[28.5, 30.6], ...exit(25.65)],
     },
     {
       model: 'Nell',
@@ -128,10 +135,7 @@ export const speakeasy = floorPlan({
       x: 6.8,
       y: 27,
       yaw: 2.3,
-      escape: [
-        [6.5, 29],
-        [6.5, 35.35],
-      ],
+      escape: [[11.8, 26.9], [11.8, 29.5], [14.7, 29.5], [19, 30], ...exit(22.5)],
     },
     {
       model: 'Rook',
@@ -139,10 +143,7 @@ export const speakeasy = floorPlan({
       x: 8.5,
       y: 30,
       yaw: 0.7,
-      escape: [
-        [7, 31],
-        [7, 35.35],
-      ],
+      escape: [[8, 30.6], [11.8, 30.6], [11.8, 29.5], [14.7, 29.5], [19, 30], ...exit(23.1)],
     },
     {
       model: 'Vince',
@@ -150,11 +151,7 @@ export const speakeasy = floorPlan({
       x: 22.2,
       y: 15.8,
       yaw: 0.3,
-      escape: [
-        [18, 16],
-        [18, 20.6],
-        [17.5, 22],
-      ],
+      escape: [[18, 16], [18, 20.6], [17.5, 21], [17.5, 24.9], [15.4, 24.9], [15.35, 29.2], [20, 30], ...exit(22.45)],
     },
     {
       model: 'Nell',
@@ -162,11 +159,7 @@ export const speakeasy = floorPlan({
       x: 23.5,
       y: 16.2,
       yaw: -2.9,
-      escape: [
-        [27, 16],
-        [30.5, 17],
-        [30.5, 22],
-      ],
+      escape: [[27, 16], [30.5, 17], [30.5, 23.8], [28, 24.4], [28, 28.8], ...exit(25.45)],
     },
   ],
   furniture() {

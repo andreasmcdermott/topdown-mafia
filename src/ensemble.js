@@ -50,7 +50,7 @@ export function costume(rig, model, tint) {
 }
 
 // Patrons never take a bullet meant for a guard, block a doorway or count
-// toward the clear. Their waypoints lead to the nearest backstage exit.
+// toward the clear. The simulation moves them through the swing doors.
 export function ensemble(scene, game) {
   const cast = game.map.civilians.map((a, i) => {
     const rig = person(a.model)
@@ -59,32 +59,11 @@ export function ensemble(scene, game) {
     scene.add(rig.base)
     return rig
   })
-  let run, people
   return (g, dt) => {
-    if (run !== g) {
-      run = g
-      people = g.map.civilians.map((p, i) => ({
-        ...p,
-        alive: true,
-        gun: null,
-        speed: 0,
-        leg: 0,
-        delay: 0.07 + (i % 5) * 0.055,
-      }))
-    }
     band(g)
-    people.forEach((a, i) => {
+    g.civilians.forEach((a, i) => {
       const rig = cast[i]
-      if (g.panic && (a.delay -= dt) <= 0 && a.alive) {
-        const [x, y] = a.escape[a.leg]
-        const d = Math.hypot(x - a.x, y - a.y)
-        a.speed = 4.35 + (i % 3) * 0.35
-        a.yaw = Math.atan2(y - a.y, x - a.x)
-        a.x += Math.cos(a.yaw) * Math.min(d, dt * a.speed)
-        a.y += Math.sin(a.yaw) * Math.min(d, dt * a.speed)
-        if (d <= dt * a.speed && ++a.leg === a.escape.length) a.alive = false
-      }
-      rig.base.visible = a.alive && Math.abs(g.player.x - a.x) < 20 && Math.abs(g.player.y - a.y) < 12
+      rig.base.visible = a.alive
       if (!rig.base.visible) return
       rig.update(a, dt)
       if (g.panic) return

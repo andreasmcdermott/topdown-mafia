@@ -319,6 +319,16 @@ export class Game extends Run {
     this.overhead = props.filter((r) => r.kind === 'chandelier')
     this.fuses = new Set()
     this.panic = false
+    // Civilians can push doors but are never combat targets.
+    this.civilians = map.civilians?.map((c, i) => ({
+      ...c,
+      alive: true,
+      gun: null,
+      speed: 0,
+      leg: 0,
+      delay: c.delay ?? 0.07 + (i % 5) * 0.055,
+      runSpeed: 4.35 + (i % 3) * 0.35,
+    }))
     this.doors = portals.map((portal, i) => doorway(portal, i, map.roomAt))
     this.panels = this.doors.flatMap((d) => d.panels)
     this.throws = []
