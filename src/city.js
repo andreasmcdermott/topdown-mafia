@@ -5,13 +5,34 @@ import { STEP } from './sim.js'
 export const city = { id: 'city', name: 'Port Mercy' }
 export const avenues = [-80, -40, 0, 40, 80]
 export const streets = [-72, -36, 0, 36, 72]
+// Leave the curb side of each sidewalk clear for cars cutting a corner.
+export const fixtures = { lampX: 11.48, lampY: 8.5, binX: 11.52, postX: 11.5 }
+
+function obstacles(id, park) {
+  const boxes = []
+  const add = (x, y, w, h) => boxes.push({ x, y, w: w / 2, h: h / 2 })
+  if (id === 14 || id === 3) {
+    // Loading bays face north at Pier 7 and east at Motor Works.
+    const yard = (x, y, w, h) => (id === 14 ? add(x, y, w, h) : add(-y, x, h, w))
+    yard(0, 2.7, 21, 11.6)
+    for (const side of [-1, 1]) yard(side * 6.93, -6.45, 5.24, 1.68)
+  } else if (park) add(0, 0, 22.22, 18.22)
+  else add(0, 0, id % 3 ? 21.48 : 21.88, 17.98)
+  for (const side of [-1, 1]) {
+    for (const end of [-1, 1]) add(side * fixtures.lampX, end * fixtures.lampY, 0.32, 0.32)
+    if (id === 9 && side < 0) {
+      for (const end of [-1, 1]) add(-fixtures.postX, end * 2.54, 0.22, 0.22)
+    } else add(side * fixtures.binX, 2.2, 0.8, 1.26)
+  }
+  return boxes
+}
+
 export const blocks = avenues.slice(1).flatMap((x, i) =>
-  streets.slice(1).map((y, j) => ({
-    x: x - 20,
-    y: y - 18,
-    id: 4 * i + j,
-    park: (i === 2 && j === 2) || (i === 0 && j === 1),
-  })),
+  streets.slice(1).map((y, j) => {
+    const id = 4 * i + j
+    const park = id === 10 || id === 1
+    return { x: x - 20, y: y - 18, id, park, obstacles: obstacles(id, park) }
+  }),
 )
 export const jobs = [
   { id: 'marlowe', name: 'The Marlowe', x: 3, y: -18, letter: 'M' },
@@ -24,6 +45,15 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi))
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const move = (value, goal, step) => value + clamp(goal - value, -step, step)
+
+// Sample the raised pavement under each tyre. Round off the step over a tyre radius.
+export function pavementHeight(x, y) {
+  const dx = Math.abs(x - 40 * Math.round(x / 40))
+  const dy = Math.abs(y - 36 * Math.round(y / 36))
+  const inset = Math.min(dx, dy) - 6
+  return 0.175 * clamp(0.5 + inset / 0.6, 0, 1)
+}
+
 const junction = ({ x, y }) => ({
   x: clamp(Math.round(x / 40), -2, 2) * 40,
   y: clamp(Math.round(y / 36), -2, 2) * 36,
@@ -107,27 +137,34 @@ function wallContact(p, nx, ny, depth) {
   p.vy += ny * hit * 1.23
   return hit
 }
+function obstacleContact(p, x, y, box) {
+  const px = box.w + 1 - Math.abs(x)
+  const py = box.h + 1 - Math.abs(y)
+  if (px <= 0 || py <= 0) return 0
+  const dx = x - clamp(x, -box.w, box.w)
+  const dy = y - clamp(y, -box.h, box.h)
+  const d = Math.hypot(dx, dy)
+  if (d >= 1) return 0
+  if (d > 0) return wallContact(p, dx / d, dy / d, 1 - d)
+  // A pileup can shove an axle inside the obstacle.
+  return px < py ? wallContact(p, Math.sign(x) || 1, 0, px) : wallContact(p, 0, Math.sign(y) || 1, py)
+}
 function contain(p) {
   let hit = 0
   for (const offset of axles) {
-    const x = p.x + offset * Math.cos(p.yaw),
-      y = p.y + offset * Math.sin(p.yaw)
+    const axleX = offset * Math.cos(p.yaw),
+      axleY = offset * Math.sin(p.yaw)
+    const x = p.x + axleX,
+      y = p.y + axleY
     if (Math.abs(x) > 85) hit = Math.max(hit, wallContact(p, -Math.sign(x), 0, Math.abs(x) - 85))
     if (Math.abs(y) > 77) hit = Math.max(hit, wallContact(p, 0, -Math.sign(y), Math.abs(y) - 77))
     for (const b of blocks) {
       if (Math.abs(x - b.x) > 15 || Math.abs(y - b.y) > 13) continue
-      const dx = x - clamp(x, b.x - 13.9, b.x + 13.9)
-      const dy = y - clamp(y, b.y - 11.9, b.y + 11.9)
-      const d = Math.hypot(dx, dy)
-      if (!d) {
-        // A pileup can shove an axle past the curb. Push it out on the nearest side.
-        const px = 14.9 - Math.abs(x - b.x),
-          py = 12.9 - Math.abs(y - b.y)
-        hit = Math.max(
-          hit,
-          px < py ? wallContact(p, Math.sign(x - b.x), 0, px) : wallContact(p, 0, Math.sign(y - b.y), py),
-        )
-      } else if (d < 1) hit = Math.max(hit, wallContact(p, dx / d, dy / d, 1 - d))
+      for (const box of b.obstacles) {
+        const u = p.x + axleX - b.x - box.x
+        const v = p.y + axleY - b.y - box.y
+        hit = Math.max(hit, obstacleContact(p, u, v, box))
+      }
     }
   }
   return hit

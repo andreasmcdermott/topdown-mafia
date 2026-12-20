@@ -17,7 +17,7 @@ Choose **City drive** on the main menu. The hotel is straight ahead. For a diffe
 | Enter or replay a job | E | X / Square |
 | Recover at the last stop | Backspace | Y / Triangle |
 
-The red dot marks a rival patrolling the west side. Outrun the striped car, shove it into a curb or wall, or drive straight to your next job. There is no time limit on the city streets.
+You can drive over curbs and cut corners on the sidewalk. The red dot marks a rival patrolling the west side. Outrun the striped car, shove it into a wall, or drive straight to your next job. There is no time limit on the city streets.
 
 Choose **Return to city** after a win, from pause or after a defeat. Your first win reveals River Run. Clearing any other job reveals The Getaway. Checkmarks show jobs already cleared. Retries are immediate, and you can keep driving after all four wins. Reloading the page resets this playtest.
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CityDrive, blocks, jobs, route } from '../src/city.js'
+import { CityDrive, blocks, jobs, pavementHeight, route } from '../src/city.js'
 import { STEP } from '../src/sim.js'
 
 function advance(game, seconds, input = {}) {
@@ -100,7 +100,35 @@ test('reverse, skid and stop on the handbrake', () => {
   assert.ok(g.speed < 0.1)
 })
 
-test('the striped car starts pursuit, can be lost and can be wrecked by a shove into the curb', () => {
+test('a diagonal corner cut climbs and descends the curb without a crash', () => {
+  const g = new CityDrive()
+  Object.assign(g.player, { x: 2, y: 12, yaw: -Math.PI / 4, vx: 10, vy: -10 })
+  const height = () => pavementHeight(g.player.x, g.player.y)
+  assert.equal(height(), 0)
+  advance(g, 0.43, { gas: 1 })
+  assert.ok(height() > 0.15)
+  advance(g, 0.4, { gas: 1 })
+  assert.equal(height(), 0)
+  assert.ok(g.player.x > 12 && g.player.y < 2)
+  assert.equal(g.events.length, 0)
+})
+
+test('cars can follow the sidewalk along a block but stop at a building', () => {
+  const g = new CityDrive()
+  Object.assign(g.player, { x: 40, y: -6.95, yaw: 0, vx: 20 })
+  advance(g, 1.6, { gas: 1 })
+  assert.ok(g.player.x > 76)
+  assert.equal(g.events.length, 0)
+  Object.assign(g.player, { x: 60, y: -3, yaw: -Math.PI / 2, vx: 0, vy: -12 })
+  advance(g, 0.28, { gas: 1 })
+  assert.ok(g.player.y < -6 && g.player.y > -7)
+  assert.equal(g.events.length, 0)
+  advance(g, 0.1, { gas: 1 })
+  assert.ok(g.player.y > -7)
+  assert.equal(g.events.at(-1).type, 'crash')
+})
+
+test('the striped car can be lost or shoved over the curb into a park wall', () => {
   const g = new CityDrive()
   g.traffic = []
   g.cars = [g.player, g.rival]
@@ -113,9 +141,11 @@ test('the striped car starts pursuit, can be lost and can be wrecked by a shove 
   Object.assign(g.player, { x: 60, y: 3 })
   g.tick({})
   assert.ok(!g.rival.chasing)
-  Object.assign(g.player, { x: -3, y: 16, yaw: 0, vx: 21, vy: 0 })
-  Object.assign(g.rival, { x: 2, y: 16, yaw: Math.PI / 2, vx: 0, vy: 0 })
+  Object.assign(g.player, { x: -3, y: 12, yaw: 0, vx: 21, vy: 0 })
+  Object.assign(g.rival, { x: 2, y: 12, yaw: Math.PI / 2, vx: 0, vy: 0 })
   advance(g, 0.5, { gas: 1 })
+  assert.ok(g.rival.x > 6 && !g.rival.wrecked)
+  advance(g, 0.1, { gas: 1 })
   assert.ok(g.rival.wrecked)
   assert.ok(!g.rival.chasing)
   assert.equal(g.rival.vx, 0)

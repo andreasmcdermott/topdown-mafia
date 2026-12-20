@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { cityScenery } from './cityScenery.js'
-import { blocks, route, jobs } from './city.js'
+import { blocks, route, jobs, pavementHeight } from './city.js'
 import { rider, vehicle } from './bridge.js'
 import { person } from './assets.js'
 import { cameraShake } from './cameraShake.js'
@@ -196,6 +196,23 @@ function dashboard(game, cam, pointer) {
     : 'M  ·  Hold for map     Space  ·  Handbrake'
 }
 
+function placeCar(group, a, player) {
+  // Fit the body to the four tyre heights so each axle climbs the curb in turn.
+  const c = Math.cos(a.yaw),
+    s = Math.sin(a.yaw)
+  const tyre = (x, z) => pavementHeight(a.x + c * x - s * z, a.y + s * x + c * z)
+  const front = player ? 1.49 : 1.62,
+    rear = player ? -1.39 : -1.58
+  const fl = tyre(front, -0.818),
+    fr = tyre(front, 0.818)
+  const rl = tyre(rear, -0.818),
+    rr = tyre(rear, 0.818)
+  const pitch = (fl + fr - rl - rr) / (2 * (front - rear))
+  const roll = (fl + rl - fr - rr) / (4 * 0.818)
+  group.position.set(a.x, (fl + fr + rl + rr) / 4, a.y)
+  group.rotation.set(roll - a.turn * 0.017, -a.yaw, pitch + (a.wrecked ? 0.14 : 0), 'YZX')
+}
+
 export function cityView(game, settings) {
   const scene = new T.Scene()
   const cam = new T.OrthographicCamera(-20, 20, 16, -16, 0.1, 120)
@@ -315,7 +332,9 @@ export function cityView(game, settings) {
         const dx = x - last.x,
           dy = y - last.y
         for (const side of [-0.74, 0.74]) {
-          stamp.position.set(x - dx / 2 - side * Math.sin(p.yaw), 0.013, y - dy / 2 + side * Math.cos(p.yaw))
+          const u = x - dx / 2 - side * Math.sin(p.yaw)
+          const v = y - dy / 2 + side * Math.cos(p.yaw)
+          stamp.position.set(u, pavementHeight(u, v) + 0.013, v)
           stamp.rotation.set(0, -Math.atan2(dy, dx), 0)
           stamp.scale.set(Math.hypot(dx, dy) + 0.055, 0.01, 0.17)
           stamp.updateMatrix()
@@ -354,8 +373,7 @@ export function cityView(game, settings) {
       const a = game.cars[i]
       car.group.visible = visible(a)
       if (!car.group.visible) return
-      car.group.position.set(a.x, 0, a.y)
-      car.group.rotation.set(i ? 0 : -a.turn * 0.017, -a.yaw, a.wrecked ? 0.14 : 0, 'YZX')
+      placeCar(car.group, a, i === 0)
       car.roll(dt * (a.vx * Math.cos(a.yaw) + a.vy * Math.sin(a.yaw)))
     })
     driver({ x: -0.32, y: -0.34, yaw: 0, speed: 0, gun: null, flash: 0 }, 0.28, dt)

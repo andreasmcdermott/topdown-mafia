@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { builder, canvasMap, plane, halo, sun } from './geometry.js'
-import { avenues, streets, blocks } from './city.js'
+import { avenues, streets, blocks, fixtures } from './city.js'
 
 const iron = 0x242633,
   brass = 0xc9954d
@@ -184,7 +184,7 @@ function marquee(b, g) {
   b.box(-12.3, 0, 3.22, 3.2, 6, 0.39, brass)
   b.box(-12.3, 0, 3.46, 3, 5.8, 0.12, 0x911e35)
   for (const side of [-1, 1]) {
-    b.tube(-13.45, side * 2.54, 1.63, 0.11, 3, brass)
+    b.tube(-fixtures.postX, side * 2.54, 1.63, 0.11, 3, brass)
     b.box(-12.3, side * 1.69, 0.217, 3, 0.1, 0.02, brass)
   }
   for (let i = -6; i <= 6; i++) b.ball(-13.78, i * 0.44, 3.52, 0.116, 0xffdf93, 'glow')
@@ -271,8 +271,8 @@ function blockScene(block) {
     b.box(0, side * 11.86, 0.16, 28, 0.28, 0.16, 0xd1b990)
     b.box(side * 13.86, 0, 0.16, 0.28, 23.5, 0.16, 0xd1b990)
     for (const s of [-1, 1]) {
-      const u = side * 13.22,
-        v = s * 9.28
+      const u = side * fixtures.lampX,
+        v = s * fixtures.lampY
       b.tube(u, v, 1.94, 0.085, 3.64, iron)
       b.tube(u, v, 0.56, 0.22, 0.82, iron)
       b.tube(u, v, 3.39, 0.41, 0.17, brass)
@@ -282,8 +282,8 @@ function blockScene(block) {
       halo(g, u, v, 0.28, 10, 10, 0xff8a2e, 0.64)
     }
     if (id === 9 && side < 0) continue
-    b.box(side * 13.28, 2.2, 0.5, 0.68, 1.2, 0.77, 0x213d42)
-    b.box(side * 13.28, 2.2, 0.94, 0.8, 1.26, 0.11, 0x384853)
+    b.box(side * fixtures.binX, 2.2, 0.5, 0.68, 1.2, 0.77, 0x213d42)
+    b.box(side * fixtures.binX, 2.2, 0.94, 0.8, 1.26, 0.11, 0x384853)
   }
   if (id === 9) marquee(b, g)
   if (id === 14 || id === 3) yard(b, g, id === 14)
