@@ -39,7 +39,8 @@ test('turn right at the first intersection and brake at Pier 7', () => {
 
 test('only distinct wins uncover new jobs, and recovery keeps the last stop and leads', () => {
   const g = new CityDrive()
-  assert.deepEqual(g.known, jobs.slice(0, 2))
+  assert.deepEqual(g.known.slice(0, 2), jobs.slice(0, 2))
+  assert.equal(g.known.filter((j) => j.id === 'speakeasy').length, 3)
   Object.assign(g.player, { x: jobs[2].x, y: jobs[2].y })
   g.tick({ pick: true })
   assert.ok(!g.enter)
@@ -48,22 +49,29 @@ test('only distinct wins uncover new jobs, and recovery keeps the last stop and 
   g.complete(g.enter)
   g.complete(g.enter)
   assert.equal(g.target, jobs[2])
-  assert.equal(g.known.length, 3)
+  assert.equal(g.known.length, 6)
   g.player.y = 65
   g.recover()
   assert.equal(g.nearby, jobs[1])
   assert.equal(g.cleared.size, 1)
   g.complete(jobs[2])
   assert.equal(g.target, jobs[3])
-  assert.deepEqual(g.known, jobs)
+  assert.ok(!g.known.includes(jobs[5]))
   g.complete(jobs[0])
   g.complete(jobs[3])
+  assert.ok(!g.known.includes(jobs[5]))
+  g.complete(jobs[4])
+  assert.equal(g.target, jobs[5])
+  g.complete(jobs[5])
   assert.match(g.message, /Free drive/)
 })
 
 test('all pairs of job markers have street routes outside city blocks', () => {
-  for (const a of jobs)
-    for (const b of jobs) {
+  const g = new CityDrive()
+  g.complete(jobs[4])
+  g.complete(jobs[5])
+  for (const a of g.known)
+    for (const b of g.known) {
       const points = route(a, b)
       assert.equal(points[0], a)
       assert.equal(points.at(-1), b)
@@ -150,4 +158,21 @@ test('the striped car can be lost or shoved over the curb into a park wall', () 
   assert.ok(!g.rival.chasing)
   assert.equal(g.rival.vx, 0)
   assert.equal(g.events.at(-1).type, 'crash')
+})
+
+test('all Bluebird approaches count as one job and the ledger opens the station even on a first win', () => {
+  const g = new CityDrive()
+  for (const entrance of ['kitchen', 'front', 'alley']) {
+    const stop = g.known.find((j) => j.entrance === entrance)
+    Object.assign(g.player, { x: stop.x, y: stop.y })
+    g.tick({ pick: true })
+    assert.equal(g.enter, stop)
+    g.complete(stop)
+    assert.equal(g.cleared.size, 1)
+    assert.equal(g.target.id, 'express')
+    assert.ok(g.known.some((j) => j.id === 'river'))
+    assert.ok(!g.known.some((j) => j.id === 'getaway'))
+    g.recover()
+    assert.equal(g.nearby, stop)
+  }
 })

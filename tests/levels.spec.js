@@ -9,7 +9,7 @@ test('offline level picker, mode-specific help, retry and switching back to the 
   const choose = () => page.getByRole('button', { name: 'Choose level' }).click()
   const pause = () => page.keyboard.press('Escape')
   await choose()
-  await expect(page.locator('#levels button')).toHaveCount(4)
+  await expect(page.locator('#levels button')).toHaveCount(6)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(page.locator('#room')).toHaveText('River Run')
@@ -20,8 +20,11 @@ test('offline level picker, mode-specific help, retry and switching back to the 
   await expect(page.locator('#dodge')).toHaveClass(/active/)
   await page.keyboard.press('h')
   await expect(page.locator('#manual')).toContainText('Duck')
-  await expect(page.locator('#road-controls tr').filter({ hasText: 'Reload' }).locator('td'))
-    .toHaveText(['Reload', 'Right click', 'RB / R1'])
+  await expect(page.locator('#road-controls tr').filter({ hasText: 'Reload' }).locator('td')).toHaveText([
+    'Reload',
+    'Right click',
+    'RB / R1',
+  ])
   await page.keyboard.up('Shift')
   await page.keyboard.press('h')
   await page.keyboard.press('Backspace')
@@ -31,7 +34,7 @@ test('offline level picker, mode-specific help, retry and switching back to the 
   await choose()
   await page.locator('#levels [data-action=freight]').click()
   await expect(page.locator('#room')).toHaveText('Receiving')
-  await expect(page.locator('#tally')).toHaveText('0 / 17')
+  await expect(page.locator('#tally')).toHaveText('0 / 29')
   await page.mouse.click(800, 550)
   await expect(page.locator('#ammo span')).toHaveText('15')
   await pause()
@@ -68,26 +71,29 @@ test('victories advance in picker order and finish with a return to the menu', a
     const { Game } = await import('/src/sim.js')
     const { Crossing, Escape } = await import('/src/road.js')
     for (const type of [Game, Crossing, Escape]) {
-      type.prototype.tick = function () { this.status = 'won' }
+      type.prototype.tick = function () {
+        this.status = 'won'
+      }
     }
   })
   await page.getByText('Start game').click()
   const choices = page.locator('#options button:visible')
-  for (const chapter of ['The Marlowe', 'River Run', 'Freight Terminal']) {
+  for (const chapter of ['The Marlowe', 'River Run', 'Freight Terminal', 'The Getaway', 'The Speakeasy']) {
     await expect(choices).toHaveText(['Next level', 'Replay', 'Main menu'], { timeout: 10000 })
     await expect(page.locator('#chapter span')).toHaveText(chapter)
+    if (chapter === 'The Speakeasy') await expect(page.locator('#ledger')).toContainText('Union Station')
     await expect(choices.first()).toHaveClass('primary')
     await expect(choices.nth(1)).toHaveClass('secondary')
     await page.keyboard.press('Enter')
     await expect(page.locator('#overlay')).toBeHidden()
   }
   await expect(choices).toHaveText(['Main menu', 'Replay'], { timeout: 10000 })
-  await expect(page.locator('#chapter span')).toHaveText('The Getaway')
+  await expect(page.locator('#chapter span')).toHaveText('The Night Express')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Choose level' })).toBeVisible()
 })
 
-test('gamepad navigates all four levels, ducks, fires and drives', async ({ page }) => {
+test('gamepad navigates the picker, ducks, fires and drives', async ({ page }) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => {
@@ -134,9 +140,7 @@ test('gamepad navigates all four levels, ducks, fires and drives', async ({ page
   expect(errors).toEqual([])
 })
 
-test('River Run reloads both pistols automatically when empty and early on right-click', async ({
-  page,
-}) => {
+test('River Run reloads both pistols automatically when empty and early on right-click', async ({ page }) => {
   // Give the player a straight stretch to empty a full pair uninterrupted.
   await page.route('**/src/road.js*', async (route) => {
     const response = await route.fetch()
@@ -217,4 +221,42 @@ test('a wreck stays visible past the old cutoff and disappears only after sinkin
     [true, false],
     [false, true],
   ])
+})
+
+test('the Bluebird reacts to a shot, resets and leads into the train via the picker', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Choose level' }).click()
+  await page.evaluate(async () => {
+    const { Game } = await import('/src/sim.js')
+    const tick = Game.prototype.tick
+    Game.prototype.tick = function (...args) {
+      window.run = this
+      tick.apply(this, args)
+    }
+  })
+  await page.locator('#levels [data-action=speakeasy]').click()
+  await expect(page.locator('#room')).toHaveText('The Bluebird')
+  await expect(page.locator('#tally')).toHaveText('0 / 29')
+  await page.keyboard.press('h')
+  await expect(page.locator('#manual')).toContainText('chandelier')
+  await page.keyboard.press('h')
+  await page.mouse.click(1010, 460)
+  await page.waitForFunction(() => window.run?.panic && window.run.overhead.some((l) => l.drop > 2))
+  await page.keyboard.press('Backspace')
+  await page.waitForFunction(() => !window.run.panic && window.run.overhead.every((l) => l.hp === 1))
+  await page.keyboard.press('Escape')
+  await page.locator('#options [data-action=levels]').click()
+  await page.locator('#levels [data-action=express]').click()
+  await expect(page.locator('#room')).toHaveText('Brake Van')
+  await expect(page.locator('#tally')).toHaveText('0 / 19')
+  await page.mouse.click(555, 130)
+  await expect(page.locator('#ammo span')).toHaveText('15')
+  await page.keyboard.press('h')
+  await expect(page.locator('#manual')).toContainText('gangway')
+  await page.keyboard.press('h')
+  await page.keyboard.press('Backspace')
+  await expect(page.locator('#ammo span')).toHaveText('16')
+  expect(errors).toEqual([])
 })

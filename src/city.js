@@ -37,8 +37,16 @@ export const blocks = avenues.slice(1).flatMap((x, i) =>
 export const jobs = [
   { id: 'marlowe', name: 'The Marlowe', x: 3, y: -18, letter: 'M' },
   { id: 'freight', name: 'Freight Terminal', x: 60, y: 3, letter: 'F' },
-  { id: 'river', name: 'River Run', x: -60, y: -39, letter: 'R' },
-  { id: 'getaway', name: 'The Getaway', x: -43, y: 54, letter: 'G' },
+  { id: 'river', name: 'River Run', x: -60, y: -39, letter: 'R', wins: 1 },
+  { id: 'getaway', name: 'The Getaway', x: -43, y: 54, letter: 'G', wins: 2 },
+  { id: 'speakeasy', name: 'The Speakeasy', x: 20, y: 69, letter: 'S', entrance: 'front' },
+  { id: 'express', name: 'The Night Express', x: 60, y: -39, letter: 'N', requires: 'speakeasy' },
+]
+// Side doors share the Bluebird's clear, but keep their own spawn and retry point.
+const stops = [
+  ...jobs,
+  { id: 'speakeasy', name: 'Speakeasy · Kitchen', x: 3, y: 54, letter: 'K', entrance: 'kitchen' },
+  { id: 'speakeasy', name: 'Speakeasy · Alley', x: 37, y: 54, letter: 'A', entrance: 'alley' },
 ]
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi))
@@ -290,7 +298,9 @@ export class CityDrive {
     this.cars = [this.player, this.rival, ...this.traffic]
   }
   get known() {
-    return jobs.slice(0, 2 + this.cleared.size)
+    return stops.filter(
+      (j) => (!j.wins || this.cleared.size >= j.wins) && (!j.requires || this.cleared.has(j.requires)),
+    )
   }
   get nearby() {
     return this.known.find((j) => dist(this.player, j) < 6)
@@ -316,14 +326,19 @@ export class CityDrive {
     this.park()
     const spot = this.lastJob || { x: 2.8, y: 14 }
     Object.assign(this.player, car(spot.x, spot.y, -Math.PI / 2))
-    if (spot.id === 'freight' || spot.id === 'river') this.player.yaw = spot.id === 'freight' ? 0 : Math.PI
+    if (spot.id === 'freight') this.player.yaw = 0
+    if (spot.id === 'river' || spot.id === 'express' || spot.entrance === 'front') this.player.yaw = Math.PI
     this.notify('Car recovered')
   }
   complete(job) {
     if (this.cleared.has(job.id)) return
-    const revealed = jobs[2 + this.cleared.size]
+    const previous = this.known
     this.cleared.add(job.id)
-    this.target = revealed || this.known.find((j) => !this.cleared.has(j.id)) || job
+    const known = this.known
+    const leads = known.filter((j) => !previous.includes(j))
+    // Follow the ticket in the ledger first if two leads open together.
+    const revealed = leads.find((j) => j.requires === job.id) ?? leads[0]
+    this.target = revealed || known.find((j) => !this.cleared.has(j.id)) || job
     this.notify(
       revealed
         ? 'New lead  ·  ' + revealed.name

@@ -31,14 +31,20 @@ test('drive to a job, win, follow leads, and leave the standalone chapters intac
   await page.keyboard.down('m')
   await page.keyboard.press('Tab')
   await expect(hint).toHaveText('Freight Terminal · Change job')
-  await page.keyboard.press('Tab')
   await page.keyboard.up('m')
   await page.keyboard.down('w')
   await page.waitForFunction(() => document.querySelector('#take kbd').textContent === 'E')
   await page.keyboard.press('e')
   await page.keyboard.up('w')
   const primary = page.locator('#options .primary')
-  for (const [i, name] of ['The Marlowe', 'River Run', 'The Getaway', 'Freight Terminal'].entries()) {
+  for (const [i, name] of [
+    'The Marlowe',
+    'River Run',
+    'The Getaway',
+    'Freight Terminal',
+    'The Speakeasy',
+    'The Night Express',
+  ].entries()) {
     if (i) {
       // Skip travel between later stops and enter the newly selected job.
       await page.evaluate(() => {
@@ -51,13 +57,13 @@ test('drive to a job, win, follow leads, and leave the standalone chapters intac
     await expect(primary).toHaveText('Return to city', { timeout: 10000 })
     await expect(page.locator('#chapter span')).toHaveText(name)
     await page.keyboard.press('Enter')
-    await expect(page.locator('#tally')).toHaveText(i + 1 + ' / 4 jobs')
+    await expect(page.locator('#tally')).toHaveText(i + 1 + ' / 6 jobs')
   }
   await page.keyboard.press('Backspace')
-  await expect(hint).toHaveText('Replay Freight Terminal')
+  await expect(hint).toHaveText('Replay The Night Express')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Choose level' }).click()
-  await expect(page.locator('#levels button')).toHaveCount(4)
+  await expect(page.locator('#levels button')).toHaveCount(6)
   expect(errors).toEqual([])
 })
 
@@ -86,4 +92,42 @@ test('gamepad changes route on a paused city map, drives and recovers', async ({
   await hold(3)
   await expect(page.locator('#gun')).toHaveText('Lark · 0 mph')
   await expect(page.locator('#take kbd')).toHaveText('RB')
+})
+
+test('Speakeasy side entrances survive a restart and return to the same street', async ({ page }) => {
+  await page.goto('/')
+  const city = page.getByRole('button', { name: /City drive/i })
+  await expect(city).toBeVisible({ timeout: 15000 })
+  await page.evaluate(async () => {
+    const { CityDrive } = await import('/src/city.js')
+    const tick = CityDrive.prototype.tick
+    CityDrive.prototype.tick = function (...args) {
+      window.drive = this
+      tick.apply(this, args)
+    }
+  })
+  await city.click()
+  await page.waitForFunction(() => window.drive)
+  for (const [entrance, room] of [
+    ['kitchen', 'Kitchen'],
+    ['alley', 'Back Alley'],
+  ]) {
+    await page.evaluate((entrance) => {
+      const g = window.drive
+      const { x, y } = g.known.find((j) => j.entrance === entrance)
+      Object.assign(g.player, { x, y })
+    }, entrance)
+    await expect(page.locator('#take span')).toContainText('Enter Speakeasy')
+    await page.keyboard.press('e')
+    await expect(page.locator('#room')).toHaveText(room)
+    await page.mouse.click(800, 380)
+    await expect(page.locator('#ammo span')).toHaveText('15')
+    await page.keyboard.press('Backspace')
+    await expect(page.locator('#ammo span')).toHaveText('16')
+    await expect(page.locator('#room')).toHaveText(room)
+    await page.keyboard.press('Escape')
+    await page.locator('#options [data-action=city]').click()
+    await expect(page.locator('#room')).toHaveText('Port Mercy')
+    await expect(page.locator('#take span')).toContainText('Enter Speakeasy')
+  }
 })

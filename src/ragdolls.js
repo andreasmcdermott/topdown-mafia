@@ -222,6 +222,11 @@ export class Ragdolls {
     this.game = game
     game.onShotSegment = (x, y, shot, hit) => this.loose.sweep(x, y, shot, hit)
     game.onVaultSegment = (from, player) => this.loose.sweep(from.x, from.y, player)
+    game.onDestroy = (prop, dir) => {
+      this.environment.remove(prop.x, prop.y)
+      this.loose.destroy(prop, dir)
+    }
+    game.onBlast = (source, reach) => this.loose.blast(source, reach)
     this.bodies = []
     this.rest = 0
   }
@@ -261,6 +266,7 @@ export class Ragdolls {
     }
   }
   dispose() {
+    this.game.onDestroy = this.game.onBlast = null
     this.game.onShotSegment = null
     this.game.onVaultSegment = null
     for (const body of this.bodies) for (const p of body.parts) p.hat?.removeFromParent()

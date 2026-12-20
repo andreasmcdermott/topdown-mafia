@@ -1,6 +1,6 @@
 # Port Mercy playtest
 
-Select **Choose level** from the main menu, pause menu or defeat screen to start any chapter immediately. After a win, **Next level** starts the next chapter in order and **Replay** restarts the one you just finished. After The Getaway, you can return to the main menu or replay the drive. Returning to the title keeps the current chapter selected until the page reloads.
+Select **Choose level** from the main menu, pause menu or defeat screen to start any chapter immediately. After a win, **Next level** starts the next chapter in order and **Replay** restarts the one you just finished. After The Night Express, you can return to the main menu or replay the train raid. Returning to the title keeps the current chapter selected until the page reloads.
 
 ## City drive
 
@@ -19,7 +19,9 @@ Choose **City drive** on the main menu. The hotel is straight ahead. For a diffe
 
 You can drive over curbs and cut corners on the sidewalk. The red dot marks a rival patrolling the west side. Outrun the striped car, shove it into a wall, or drive straight to your next job. There is no time limit on the city streets.
 
-Choose **Return to city** after a win, from pause or after a defeat. Your first win reveals River Run. Clearing any other job reveals The Getaway. Checkmarks show jobs already cleared. Retries are immediate, and you can keep driving after all four wins. Reloading the page resets this playtest.
+The three markers around the Bluebird are different ways into the same job. **S** starts you in front of the band, **K** starts in the kitchen and **A** starts in the back alley. Restart keeps your entrance. Clearing the club through any door reveals the Night Express at Union Station.
+
+Choose **Return to city** after a win, from pause or after a defeat. Your first win reveals River Run. Clearing any other job reveals The Getaway. Checkmarks show jobs already cleared. Retries are immediate, and you can keep driving after all six wins. Reloading the page resets this playtest.
 
 ## 01 · The Marlowe
 
@@ -47,9 +49,11 @@ Six green Regents close in from either side. Vince fires a single revolver shot.
 
 ## 03 · Freight Terminal
 
-![A firefight on the loading floor](previews/FreightTerminal.jpg)
+![A chain reaction on Rum Row](previews/RumRow.jpg)
 
-Clear 17 guards across seven rooms at Pier 7. From Receiving, head northeast onto the loading floor for long sight lines, or southeast through the lockers for close quarters. The door from the time office to the loading floor lets you flank the crew. Both routes reach the scales, with exits to dispatch and the bonded stores.
+Clear 29 guards across 13 rooms at Pier 7. From Receiving, head northeast onto the loading floor for long sight lines, or southeast through the lockers for close quarters. The door from the time office to the loading floor lets you flank the crew. Both routes reach the scales, with exits to dispatch and the bonded stores.
+
+Past Dispatch, the Customs Cage and Crew Mess lead onto the quay. The southern route runs through the Winch House and Rum Row. Take a shot at the red drums from the far end of the aisle to set off a chain reaction. A tall crate can shield you from one blast and splinter before the next. Check the Pilot House at the southeast corner.
 
 The strapped parcels are low enough to shoot and vault over. Tall wooden crates break under fire. Metal lockers block shots. The hotel controls, weapon drops, visibility and door and hearing rules apply here.
 
@@ -79,8 +83,24 @@ Cross the finish line before time runs out and meet the takedown goal for your d
 | Medium | 33 s | 2 of 4 |
 | Hard | 31 s | 3 of 4 |
 
+## 05 · The Speakeasy
+
+![The Bluebird house band and the two chandeliers above the audience](previews/Bluebird.jpg)
+
+Clear 29 guards in 11 rooms. The level picker puts you in the audience at the Bluebird. The trio plays until the first shot, then the band and guests run for the exits. Guests stay out of the fight and do not count toward your score.
+
+Shoot a chandelier as a guard runs under it. It takes just under half a second to fall and can hit you too. Try diving across a poker table or shooting through a row of plates. In High Rollers, the bookcase with the gold diamond hides a shortcut to the distillery. The service court also leads there. Clearing the club automatically reveals the ticket in the ledger.
+
+## 06 · The Night Express
+
+![The dining car on the Night Express](previews/NightExpress.jpg)
+
+Fight east through six moving cars. The 19 enemies include the Don, who has a private office beyond the last coach. Keep an eye on your ammunition before crossing each gangway. When the guards behind you are down and you have a usable weapon, the rear cars can break away with any weapons still in them.
+
+Break through the baggage stacks, use the sleeping compartments for cover and vault the dining tables. The windows shatter under fire. Look for a shipment of red drums among the mail and a playable piano in the club car.
+
 ## Layout and encounter data
 
-- `src/level.js` contains The Marlowe and the shared floor plan helpers. `src/freight.js` defines the terminal rooms, portals, furniture, spawn and patrols. Each run gets fresh breakable objects.
+- `src/level.js` contains The Marlowe and the shared floor plan helpers. `src/freight.js`, `src/speakeasy.js` and `src/express.js` define rooms, portals, furniture, spawns and patrols. Each run gets fresh breakable objects.
 - `src/road.js` defines the bridge lengths, gunmen, booths, bends, traffic, rival approaches and roadblock positions. The bridge scrolls past the Lark. Forward travel is along X and lateral motion is along Y. The two modes use different cameras and share the vehicle and bridge meshes in `src/bridge.js`.
-- `tests/levels.test.js` plays all three new encounters to completion with simulated controls. `tests/levels.spec.js` covers the selector, input, help, retries and switching between modes in Chrome.
+- `tests/levels.test.js` and `tests/express.test.js` play through the bridge, freight and train jobs with simulated controls. `tests/club.test.js` and `tests/hazards.test.js` cover the Bluebird entrances, patrols, breakable props, chain reactions and hidden passage. `tests/levels.spec.js` covers the selector, input, help, retries and switching between modes in Chrome.

@@ -93,7 +93,9 @@ function minimap(game, points, wide) {
     hud.fillText(done ? '✓' : job.letter, x, y + r * 0.53)
     if (wide) {
       const limit = size / 2 - 80
-      label(T.MathUtils.clamp(x, -limit, limit), y - r - 19, job.name.toUpperCase(), color, true)
+      const name = job.entrance && job.entrance !== 'front' ? job.entrance : job.name
+      const offset = job.entrance === 'front' ? r + 18 : -r - 19
+      label(T.MathUtils.clamp(x, -limit, limit), y + offset, name.toUpperCase(), color, true)
     }
   }
   if (!game.rival.wrecked) circle(game.rival.x * s, game.rival.y * s, 5, '#ff6450', ink)

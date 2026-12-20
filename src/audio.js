@@ -9,6 +9,7 @@ const tracks = [
   { title: 'Bass Walker', url: bassWalker },
 ]
 let track = 0
+let ensembleGain, performing=false
 export function nextTrack() {
   if (!music) return
   track = (track + 1) % tracks.length
@@ -29,7 +30,8 @@ function mix() {
   const playing = mode === 'play'
   const subdued = playing && slowMix
   const level = playing ? (subdued ? 0.45 : 0.8) : mode === 'menu' ? 1 : 0.28
-  musicGain.gain.setTargetAtTime(level * musicLevel, t, 0.12)
+  musicGain.gain.setTargetAtTime(performing ? 0 : level * musicLevel, t, performing ? 0.05 : 0.28)
+  ensembleGain.gain.setTargetAtTime(performing && playing ? musicLevel : 0, t, 0.022)
   if (mode === 'death') {
     // Let the initial hit through, then open both filters as time speeds up.
     for (const [node, hz] of [[filter, 480], [effectFilter, 1800]]) {
@@ -98,6 +100,9 @@ export function enableAudio() {
     filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
     filter.Q.value = -3
+    ensembleGain = ctx.createGain()
+    ensembleGain.gain.value = 0
+    ensembleGain.connect(master)
     musicGain = ctx.createGain()
     musicGain.gain.value = 0
     ctx.createMediaElementSource(music).connect(filter).connect(musicGain).connect(master)
@@ -184,7 +189,16 @@ export function sound(type, slow = false, pan = 0, vol = 1, event) {
     src.start(now)
     src.stop(now + dur + 0.01)
   }
-  if (type === 'horn') {
+  if (type === 'explosion') {
+    sample('Duet',3,rate*0.57,pan,vol*1.7)
+    layer(152,28,0.87,1.9,'triangle')
+    layer(7200,58,1.18,1.8,'noise')
+    layer(1800,55,0.88,1.1,'noise',0.11)
+  } else if (type === 'uncouple') {
+    layer(260,41,0.54,0.87,'triangle')
+    layer(4500,240,0.42,0.85,'noise')
+    for (const hz of [337,403,506]) layer(hz,hz*0.9,1.9,0.19,'sine',0.18)
+  } else if (type === 'horn') {
     for (const hz of [322, 406]) layer(hz, hz * .94, .45, .12, 'sawtooth')
   } else if (type === 'splash') {
     layer(315, 60, .48, .7, 'triangle')
@@ -332,4 +346,50 @@ export function motor(speed, slow=false) {
   engine.banks.forEach((b,i)=>b.frequency.setTargetAtTime(rpm*(1+i*.032), t, .08))
   engine.tone.frequency.setTargetAtTime(rpm*3.1,t,.08)
   engine.gain.gain.setTargetAtTime(speed == null ? 0 : .074,t,.06)
+}
+
+// Bluebird house trio. A two-beat bass line with syncopated piano voicings,
+// played with the same sampled keys as the interactive piano.
+const changes = [
+  [36, 43, 51, 55, 58, 62], [41, 48, 51, 55, 57, 60],
+  [34, 41, 50, 53, 57, 60], [39, 46, 50, 55, 58, 62],
+  [32, 39, 48, 51, 55, 58], [38, 45, 48, 53, 56, 60],
+  [31, 38, 47, 53, 56, 62], [31, 35, 47, 53, 57, 63],
+]
+export function band(game) {
+  const live=!!game && !game.panic
+  if(live!==performing){
+    performing=live
+    mix()
+  }
+  if (!live || !ctx || mode!=='play') return
+  const beat=Math.floor(game.time*6)
+  if (game.lastBeat===beat) return
+  game.lastBeat=beat
+  const bar=changes[Math.floor(beat/12)%changes.length]
+  const t=beat%12
+  const power=1/(1+0.11*Math.hypot(game.player.x-24,game.player.y-26))
+  function play(note, bass) {
+    const start=ctx.currentTime
+    const gain=ctx.createGain()
+    let source
+    if(!bass && samples.has('note40')) {
+      source=ctx.createBufferSource()
+      source.buffer=samples.get('note40')
+      source.playbackRate.value=2**((note-60)/12)
+    } else {
+      source=ctx.createOscillator()
+      source.type='triangle'
+      source.frequency.value=440*2**((note-69)/12)
+    }
+    source.connect(gain).connect(ensembleGain)
+    gain.gain.setValueAtTime(0.0001,start)
+    gain.gain.exponentialRampToValueAtTime(power*(bass?0.38:0.55),start+0.009)
+    gain.gain.exponentialRampToValueAtTime(0.0001,start+(bass?0.81:0.61))
+    source.start(start)
+    source.stop(start+0.85)
+  }
+  if(t%3===0) play(bar[t%6===0?0:1]+(t===9?-1:0),true)
+  if([0,5,9].includes(t)) for(const n of bar.slice(2)) play(n,false)
+  if(t===2 || t===8) play(bar[t===2?3:4]+12,false)
 }

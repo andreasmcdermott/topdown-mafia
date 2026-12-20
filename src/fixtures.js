@@ -35,7 +35,7 @@ export class Fixtures {
           keys.push(add('key', x + (i - 7) * 0.116, 1.09, z + prop.h / 2 + 0.135))
         this.pianos.set(prop, keys)
       }
-      if (prop.kind === 'desk' && prop.y > 10) {
+      if (prop.kind === 'desk' && !prop.plates && prop.y > 10) {
         this.bell = add('bell', x + 0.86, 1.19, z + 0.16)
         this.rings = 0
         for (let i = 0; i < 23; i++) {

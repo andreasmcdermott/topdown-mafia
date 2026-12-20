@@ -19,6 +19,14 @@ function shape(kind, variant) {
     b.piece('orb', 0, 0, 0.095, 0.18, 0.18, 0.145, 0xffbf46, 'gold')
     b.tube(0, 0, 0.243, 0.027, 0.09, 0x693c27)
     b.tube(0, 0, 0.296, 0.074, 0.037, 0xffffbb, 'glow')
+  } else if (kind === 'chip') {
+    b.tube(0,0,0,0.084,0.048,[0xbb3034,0x2a6982,0x202537,0x29804d][variant])
+    for (let i=0;i<3;i++) b.box(0,0,0,0.169,0.026,0.05,0xffefd2,'wood',i*Math.PI/3)
+    for (const side of [-1,1]) b.tube(0,0,side*0.026,0.055,0.006,0xffd080)
+  } else if (kind === 'plate') {
+    b.tube(0,0,0,0.206,0.05,0xfff8e7)
+    b.tube(0,0,0.024,0.184,0.009,0x24567e)
+    b.tube(0,0,0.029,0.166,0.008,0xffefd2)
   } else if (kind === 'coin') {
     b.tube(0, 0, 0, 0.08, 0.036, 0xffb72f, 'gold')
     for (const side of [-1, 1]) b.tube(0, 0, 0.019 * side, 0.054, 0.004, 0xffec85, 'glow')
@@ -87,7 +95,7 @@ function shardBatch(scene) {
   const m = new T.Matrix4(),
     scale = new T.Vector3(),
     tint = new T.Color()
-  const hues = [0x4ac19a, 0xf0964e, 0xc4628e, 0x6dbedf]
+  const hues = [0x4ac19a, 0xf0964e, 0xc4628e, 0x6dbedf, 0xfff3e5]
   return function update(shards) {
     mesh.count = shards.length
     for (const [i, s] of shards.entries()) {

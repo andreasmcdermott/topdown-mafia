@@ -1,3 +1,4 @@
+import { clipChains, detonate, updateHazards } from './hazards.js'
 import { lowFurniture, combatHeight, marlowe } from './level.js'
 import { doorway, leafCorner, passable, shootDoor, swingDoors } from './doors.js'
 
@@ -274,13 +275,13 @@ export class Run {
 }
 
 export class Game extends Run {
-  constructor(seed = 1929, difficulty = 'Hard', map = marlowe) {
+  constructor(seed = 1929, difficulty = 'Hard', map = marlowe, entrance = 'front') {
     super(difficulty)
     this.map = map
     const { guards, walls, furniture, portals, spawn } = map
     this.seed = seed
     this.player = {
-      ...actor(0, 'Rook', ...spawn, 'Twins'),
+      ...actor(0, 'Rook', ...(map.entrances?.[entrance] ?? spawn), 'Twins'),
       dodge: 0,
       vault: null,
       dodgeCool: 0,
@@ -313,7 +314,11 @@ export class Game extends Run {
       }
     })
     this.actors = [this.player, ...this.enemies]
-    this.solid = [...walls(), ...furniture()]
+    const props = furniture()
+    this.solid = [...walls(), ...props.filter((r) => r.kind !== 'chandelier')]
+    this.overhead = props.filter((r) => r.kind === 'chandelier')
+    this.fuses = new Set()
+    this.panic = false
     this.doors = portals.map((portal, i) => doorway(portal, i, map.roomAt))
     this.panels = this.doors.flatMap((d) => d.panels)
     this.throws = []
@@ -336,45 +341,71 @@ export class Game extends Run {
     this.guardBlocks = this.blocks.filter((b) => b.kind !== 'door' || this.doors[b.index].open < passable)
     this.cover = this.blocks.filter((r) => r.tall)
   }
-  clear(a, b, nav = false) {
-    const list = nav ? this.solid : this.cover
-    for (const r of list) if (hitBox(a, b, r, nav ? radius - 0.00001 : 0) <= 1) return false
+  clear(a, b, nav = false, list = nav ? this.solid : this.cover) {
+    const pad = nav ? radius - 0.00001 : 0
+    // Most scenery in the larger maps is nowhere near this segment. Reject
+    // distant boxes before the slab test, keeping rotated door leaves exact.
+    const left = Math.min(a.x, b.x) - pad - 1e-8,
+      right = Math.max(a.x, b.x) + pad + 1e-8
+    const top = Math.min(a.y, b.y) - pad - 1e-8,
+      bottom = Math.max(a.y, b.y) + pad + 1e-8
+    for (const r of list) {
+      if (
+        !r.rotated &&
+        (r.x + r.w / 2 < left || r.x - r.w / 2 > right || r.y + r.h / 2 < top || r.y - r.h / 2 > bottom)
+      )
+        continue
+      if (hitBox(a, b, r, pad) <= 1) return false
+    }
     return true
   }
   rebuild() {
+    this.dirtyGraph = false
     const { roomAt, bounds } = this.map
     // Visibility graph around expanded furniture corners. Doorways are passable
     // for planning, but solid for movement and vision until the leaves swing clear.
     const nodes = []
-    const add = (p) => {
+    const groups = this.map.rooms.map(() => [])
+    const add = (p, rooms = [roomAt(p)]) => {
       if (
         p.x > bounds.left + 0.5 &&
         p.x < bounds.right - 0.5 &&
         p.y > bounds.top + 0.5 &&
         p.y < bounds.bottom - 0.5 &&
         this.clear(p, p, true)
-      )
+      ) {
+        for (const room of rooms) groups[room]?.push(nodes.length)
         nodes.push(p)
+      }
     }
     for (const r of this.solid)
       for (const i of [-1, 1])
         for (const j of [-1, 1]) add({ x: r.x + i * (r.w / 2 + 0.43), y: r.y + j * (r.h / 2 + 0.43) })
-    const firstDoor = nodes.length
-    for (const d of this.doors) add(copy(d))
+    for (const d of this.doors) add(copy(d), d.rooms)
     this.nodes = nodes
-    // Connect corners within each room and use the shared doorway nodes to
-    // cross partitions. This keeps the graph sparse as the floor expands.
     this.edges = nodes.map(() => [])
-    const ids = nodes.map(roomAt)
-    for (let i = 0; i < nodes.length; i++) {
-      for (let j = 0; j < i; j++) {
-        if (i < firstDoor && ids[i] !== ids[j]) continue
-        if (!this.clear(nodes[i], nodes[j], true)) continue
-        const cost = dist(nodes[i], nodes[j])
-        this.edges[i].push([j, cost])
-        this.edges[j].push([i, cost])
+    // Each portal belongs to both adjacent rooms. Only test obstacles within
+    // reach of that room so chain reactions don't stall on distant geometry.
+    this.map.rooms.forEach(({ x, y, w, h }, room) => {
+      const local = this.solid.filter(
+        (r) =>
+          r.x + r.w / 2 >= x - radius &&
+          r.x - r.w / 2 <= x + w + radius &&
+          r.y + r.h / 2 >= y - radius &&
+          r.y - r.h / 2 <= y + h + radius,
+      )
+      const group = groups[room]
+      for (let a = 0; a < group.length; a++) {
+        const i = group[a]
+        for (let b = 0; b < a; b++) {
+          const j = group[b]
+          if (!this.clear(nodes[i], nodes[j], true, local)) continue
+          const cost = dist(nodes[i], nodes[j])
+          this.edges[i].push([j, cost])
+          this.edges[j].push([i, cost])
+        }
       }
-    }
+    })
   }
   route(start, goal) {
     if (this.clear(start, goal, true)) return [goal]
@@ -686,6 +717,7 @@ export class Game extends Run {
       a.cool = windup + gun.interval
       return
     }
+    this.panic = true
     a.ammo--
     if (a === this.player) this.fired++
     if (a.id) {
@@ -737,6 +769,7 @@ export class Game extends Run {
         speed: a.id ? (a.gun === 'Revolver' ? 18 : 14) : gun.speed,
         age: 0,
       }
+      if (origin !== a && this.overhead.length) clipChains(this, a, shot)
       if (obstruction) {
         this.onShotSegment?.(a.x, a.y, shot, obstruction)
         this.hitShot(shot, obstruction)
@@ -897,19 +930,42 @@ export class Game extends Run {
     this.advanceShots(dt)
   }
   advanceShots(dt) {
+    updateHazards(this, dt)
     this.shots = this.shots.filter((s) => this.shot(s, dt))
+    if (this.dirtyGraph) this.rebuild()
   }
   shot(s, dt) {
     const x = s.x,
       y = s.y
     const hit = this.trace(s, dt)
     // Decorative items only see the segment actually travelled, up to the first solid hit.
+    if (this.overhead.length) clipChains(this, { x, y }, s)
     this.onShotSegment?.(x, y, s, hit)
     if (!hit) return s.age < 3
     this.hitShot(s, hit)
     return false
   }
+  credit(s) {
+    if (s.owner === this.player && s.volley && !s.volley.hit) {
+      s.volley.hit = true
+      this.hits++
+    }
+  }
+  destroy(hit, shot) {
+    hit.hp = 0
+    this.emit('smash', hit, { kind: hit.kind, dir: shot.dir, secret: hit.secret })
+    for (const list of [this.solid, this.blocks, this.guardBlocks, this.cover]) {
+      const index = list.indexOf(hit)
+      if (index !== -1) list.splice(index, 1)
+    }
+    this.dirtyGraph = true
+    this.onDestroy?.(hit, shot.dir)
+    if (hit.kind === 'barrel') detonate(this, hit, shot)
+    if (hit.kind === 'mirror')
+      this.emit('shatter', hit, { height: 1.27, dir: shot.dir + Math.PI, pane: true })
+  }
   hitShot(s, hit) {
+    this.map.hit?.(this, s, hit)
     if (hit.kind) {
       if (hit.kind === 'door') shootDoor(this, hit, s)
       this.emit('impact', s, {
@@ -920,19 +976,9 @@ export class Game extends Run {
         centerY: hit.y,
         vertical: hit.w < hit.h,
       })
-      if (--hit.hp === 0) {
-        this.emit('smash', hit, { kind: hit.kind })
-        this.solid.splice(this.solid.indexOf(hit), 1)
-        this.blocks.splice(this.blocks.indexOf(hit), 1)
-        this.guardBlocks.splice(this.guardBlocks.indexOf(hit), 1)
-        this.cover.splice(this.cover.indexOf(hit), 1)
-        this.rebuild()
-      }
+      if (--hit.hp === 0) this.destroy(hit, s)
     } else {
-      if (s.owner === this.player && s.volley && !s.volley.hit) {
-        s.volley.hit = true
-        this.hits++
-      }
+      this.credit(s)
       this.kill(hit, s.dir, s.impact)
     }
   }
@@ -1009,6 +1055,7 @@ export class Game extends Run {
       }
     this.advanceShots(dt)
     for (const a of this.actors) if (a.alive && a.swing) this.advanceSwing(a, dt)
+    this.map.tick?.(this, dt)
     this.near = this.pickupTarget()
     // A simultaneous hit still costs the player the round.
     if (!p.alive) this.status = 'dead'

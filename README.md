@@ -6,18 +6,20 @@ A first set of original game miniatures set in the fictional American port of Po
 
 ## Play Gilt & Lead
 
-[Play in your browser](https://gilt-and-lead.amcdrmtt.workers.dev/) or use the offline build below. **Start game** opens The Marlowe by default. **Choose level** jumps to any encounter from the main menu, pause menu or defeat screen. After a win, select **Next level** to continue or **Replay** to try again. [See the four levels and controls](LEVELS.md).
+[Play in your browser](https://gilt-and-lead.amcdrmtt.workers.dev/) or use the offline build below. **Start game** opens The Marlowe by default. **Choose level** jumps to any encounter from the main menu, pause menu or defeat screen. After a win, select **Next level** to continue or **Replay** to try again. [See the six levels and controls](LEVELS.md).
 
 | Level | Objective | Controls |
 | --- | --- | --- |
 | The Marlowe | Clear 24 guards from the hotel | On foot |
 | River Run | Survive a bridge ambush as a passenger | Aim, fire and use bullet time as on foot. Tap Space or A / Cross to duck. Right-click or tap RB / R1 to reload both pistols early. They reload automatically when empty. |
-| Freight Terminal | Clear 17 guards from Pier 7 | On foot |
+| Freight Terminal | Clear 29 guards from Pier 7 | On foot |
 | The Getaway | Ram gold-striped rivals off the bridge and beat the clock | Steer with A/D or left stick, accelerate with W or RT, brake with S or LT. |
+| The Speakeasy | Raid the Bluebird and uncover the Don’s travel plans | On foot |
+| The Night Express | Clear six train cars and take down the Don | On foot |
 
 ### City drive playtest
 
-Select **City drive** on the title screen to drive the Lark around Port Mercy. Start at either The Marlowe or Freight Terminal. Each of the first two different jobs you clear reveals another destination. The map and progress stay in memory until you reload the page. The four standalone chapters are still available through **Choose level**.
+Select **City drive** on the title screen to drive the Lark around Port Mercy. Start at The Marlowe, Freight Terminal or The Speakeasy. The Bluebird has a front door, a kitchen entrance and a back alley. Clearing the club reveals the Night Express. Your first two distinct wins also unlock the two bridge jobs. The map and progress stay in memory until you reload the page. All six standalone chapters are still available through **Choose level**.
 
 Drive with W/S and steer with A/D. Hold M to pause and see the map, tap Tab to change the gold route, and press E at a marked entrance. [See gamepad controls and pursuit tips](LEVELS.md#city-drive).
 

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { ensemble, costume } from './ensemble.js'
 import { person, equipment } from './assets.js'
 import { Ragdolls } from './ragdolls.js'
 import { lampView } from './lampview.js'
@@ -37,10 +38,14 @@ export function makeView(game, settings) {
   const partitions = walls()
   let ragdolls, looseView, lamps
   let mapOpacity = 1
+  const cast = game.map.civilians && ensemble(scene, game)
+  const express = game.map.id === 'express'
   const level = hotel(scene, game),
     fx = effects(scene, level.surfaces, bounds),
     brass = casings(scene)
-  let callout, quiet = 0, line = 0
+  let callout,
+    quiet = 0,
+    line = 0
   const spoke = new Set()
   let w,
     h,
@@ -59,7 +64,8 @@ export function makeView(game, settings) {
   scene.add(localLight, candleLight)
   let candle
   function lightCandles(p, dt) {
-    let nearest, best = 9
+    let nearest,
+      best = 9
     for (const item of ragdolls.loose.candles) {
       if (!item.lit) continue
       const range = Math.hypot(p.x - item.position.x, p.y - item.position.z)
@@ -106,6 +112,7 @@ export function makeView(game, settings) {
     }
     for (const a of g.actors) {
       const entry = person(a.model)
+      if (express && a === g.enemies.at(-1)) costume(entry, a.model, 0xffdf9f)
       scene.add(entry.base)
       actors.push(entry)
       entry.update(a, 0)
@@ -153,8 +160,8 @@ export function makeView(game, settings) {
     )
     const y = T.MathUtils.clamp(
       focus.y,
-      bounds.top + Math.min(6.1, zoom * 0.46),
-      bounds.bottom - Math.min(6.1, zoom * 0.46),
+      bounds.top + Math.min(6.1, zoom * 0.46, (bounds.bottom - bounds.top) / 2),
+      bounds.bottom - Math.min(6.1, zoom * 0.46, (bounds.bottom - bounds.top) / 2),
     )
     cam.position.set(x, Math.sin(tilt) * 34 + 0.35, y + Math.cos(tilt) * 34)
     cam.lookAt(x, 0.35, y)
@@ -207,6 +214,10 @@ export function makeView(game, settings) {
         const mw = Math.max(wall.w, 1 / scale),
           mh = Math.max(wall.h, 1 / scale)
         labels.fillRect(wall.x - mw / 2, wall.y - mh / 2, mw, mh)
+      }
+      if (game.trainCut) {
+        labels.fillStyle = '#0b101e'
+        labels.fillRect(bounds.left, bounds.top, game.trainCut - bounds.left, height)
       }
       for (const a of game.enemies)
         if (a.alive) {
@@ -270,6 +281,12 @@ export function makeView(game, settings) {
       const x = T.MathUtils.clamp(ux, 17, w - 17),
         y = T.MathUtils.clamp(uy, 25, h - 18)
       if ((x !== ux || y !== uy) && e.state !== 'attack') continue
+      if (express && e === game.enemies.at(-1) && x === ux && y === uy) {
+        labels.textAlign = 'center'
+        labels.fillStyle = '#ffe797'
+        labels.font = '600 16px "Barlow Condensed"'
+        labels.fillText('THE DON', x, y - 23)
+      }
       if (e.stun) {
         labels.textAlign = 'center'
         labels.font = 'bold 17px sans-serif'
@@ -309,7 +326,7 @@ export function makeView(game, settings) {
         labels.moveTo(0, 0)
         labels.arc(0, 0, radius, yaw - halfArc, yaw + halfArc)
         labels.closePath()
-        labels.fillStyle = 'rgba(255,55,30,' + (0.32 + 0.22 * time / windup) + ')'
+        labels.fillStyle = 'rgba(255,55,30,' + (0.32 + (0.22 * time) / windup) + ')'
         labels.fill()
         arc(0, 0, radius, yaw - halfArc, yaw + halfArc, c, 2)
         labels.restore()
@@ -358,7 +375,7 @@ export function makeView(game, settings) {
       else {
         // Leave gaps around distant drops so the weapon itself stays legible.
         for (let i = 0; i < 4; i++) {
-          const angle = i * tau / 4
+          const angle = (i * tau) / 4
           arc(x, y, radius, angle - 0.42, angle + 0.42, '#ffc85d', 1.5)
         }
       }
@@ -408,8 +425,19 @@ export function makeView(game, settings) {
     const fraction = game.slowRemaining / game.difficulty.bulletTime
     if (charge.value !== fraction) charge.value = fraction
     const id = [
-      n, roomAt(p), p.gun, p.ammo, p.side, pointer.pad, !!p.dodgeCool, !!p.dodge,
-      d?.id, d?.gun, d?.ammo, !!d?.stun, game.slowExhausted,
+      n,
+      roomAt(p),
+      p.gun,
+      p.ammo,
+      p.side,
+      pointer.pad,
+      !!p.dodgeCool,
+      !!p.dodge,
+      d?.id,
+      d?.gun,
+      d?.ammo,
+      !!d?.stun,
+      game.slowExhausted,
     ].join('/')
     if (id === stamp) return
     stamp = id
@@ -442,11 +470,17 @@ export function makeView(game, settings) {
       const vol = 1 / (1 + dist(e, p) * 0.115)
       let cue = e.type
       if (e.type === 'alert') speak(e.id)
-      if (e.type === 'piano' && (!notes.length || notes.at(-1).age > 0.07))
-        notes.push({ ...e, age: 0 })
+      if (e.type === 'piano' && (!notes.length || notes.at(-1).age > 0.07)) notes.push({ ...e, age: 0 })
       if (e.type === 'blood' && e.id === 0) cue = 'playerHit'
       if (e.type === 'impact' && ['shelf', 'crate', 'door', 'piano'].includes(e.kind)) cue = 'wood'
+      if (e.type === 'impact' && e.kind === 'barrel') cue = 'metal'
       if (e.type === 'smash' && e.kind === 'planter') cue = 'shatter'
+      if (e.pane) {
+        ragdolls.loose.glass.shatter({ position: new T.Vector3(e.x, e.height, e.y), variant: 3 }, e.dir, 1)
+        ragdolls.loose.active = true
+      }
+      if (e.type === 'explosion') shake.impact(0.42 * vol)
+      if (e.type === 'uncouple') shake.impact(0.08 * vol)
       if (e.type === 'fire' || e.type === 'reload' || e.type === 'eject') {
         brass.eject(e)
         if (e.type === 'fire') cue = e.gun
@@ -454,8 +488,10 @@ export function makeView(game, settings) {
         else if (e.gun === 'Duet') cue = 'shells'
       }
       // Breaking the bulb already emits the glass sound.
-      if (e.type !== 'lamp') sound(cue, slow, (e.x - p.x) / 11, vol, e)
-      if (['blood', 'fire', 'smash', 'impact', 'lamp'].includes(e.type)) fx.spawn(e, game)
+      if (e.type !== 'lamp' && !(e.type === 'smash' && ['mirror', 'barrel'].includes(e.kind)))
+        sound(cue, slow, (e.x - p.x) / 11, vol, e)
+      if (e.pane || ['blood', 'fire', 'smash', 'impact', 'lamp', 'explosion'].includes(e.type))
+        fx.spawn(e, game)
       if (e.type === 'fire') {
         if (e.id === 0) shake.fire(e.gun, e.yaw)
         else {
@@ -468,7 +504,6 @@ export function makeView(game, settings) {
         ragdolls.add(actors[e.id], game.actors[e.id], e)
       }
       if (e.type === 'smash') {
-        ragdolls.environment.remove(e.x, e.y)
         level.props.get(e.x + ':' + e.y).visible = false
       }
     }
@@ -486,7 +521,8 @@ export function makeView(game, settings) {
     localLight.position.set(p.x, 2.7, p.y)
     lightCandles(p, dt)
     lamps(ragdolls.loose.lamps, p, dt)
-    level.update(game.doors)
+    level.update(game.doors, game, dt)
+    cast?.(game, dt)
     camera(elapsed)
     if (deathAge && settings.shake !== 'Off') focusDeath(shake.cam, p, deathAge)
     // Offscreen patrols keep simulating. Skip rig updates and shadow draws beyond the camera.
@@ -522,5 +558,6 @@ export function makeView(game, settings) {
   }
   reset(game)
   resize()
-  return { scene, cam: shake.cam, update, aim, reset, resize }
+  const render = level.render && ((renderer) => level.render(renderer, shake.cam))
+  return { scene, cam: shake.cam, update, aim, reset, resize, render }
 }

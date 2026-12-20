@@ -7,6 +7,8 @@ import { combatHeight, marlowe } from './level.js'
 import { hitBox, shotHeight } from './sim.js'
 const rnd = (a, b) => a + (b - a) * Math.random()
 const brass = [0xffefd4, 0xffbf53, 0xd7731c, 0xffed9d]
+const steel = [0x852729, 0xb93924, 0x493330, 0x283245, 0xffc155]
+const flame = [0xff530b, 0xff8f19, 0xffce48, 0xffefae]
 const chips = [0x642f1c, 0xca8952, 0xe2b783, 0x814b29]
 const stone = [0xa49a93, 0xd3bca6, 0x56525a, 0x86756b]
 const pottery = [0xb55832, 0x8d4023, 0xd48952, 0xe6b382, 0x436442]
@@ -238,6 +240,20 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       })
     }
   }
+  // Reuse the smoke and spark pools for barrel blasts. The fire cools to
+  // soot as it rises, while the hot fragments bounce off nearby cover.
+  function fireball(x, y) {
+    lighting.flash(x, y, 1.5, Math.random() * Math.PI, 2.85)
+    for (let i = 0; i < 30; i++) {
+      if (clouds.length === puffLimit) clouds.shift()
+      const dir = i * 2.4, speed = rnd(2, 9)
+      clouds.push({
+        x, y, h: rnd(0.45, 1.15), dir, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed,
+        vh: rnd(0.9, 2.9), age: 0, life: rnd(0.52, 1.18), r: rnd(0.57, 1.25),
+        tint: pick(flame), opacity: 0.95, ember: true,
+      })
+    }
+  }
   function drift(dt) {
     let n = 0
     const drag = Math.exp(-dt * 3.2)
@@ -251,6 +267,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       const r = p.r * (0.28 + Math.sqrt(t))
       draw(smoke, n, p.x, p.h, p.y, r, 0.74 * r, r, p.dir + t, null)
       color.setHex(p.tint)
+      if (p.ember) color.multiplyScalar(Math.max(0.026, 1.2 - t * 2.85))
       rgba.setXYZW(n, color.r, color.g, color.b, (1 - t) ** 2 * p.opacity)
       clouds[n++] = p
     }
@@ -259,7 +276,11 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     update(smoke, n)
   }
   function spawn(e, game) {
-    const lamp = e.type === 'lamp'
+    const blast = e.type === 'explosion'
+    const lamp = e.type === 'lamp' || e.pane
+    const metalDrum = blast || e.kind === 'barrel'
+    // The explosion and mirror shatter already have dedicated effects.
+    if (e.type === 'smash' && (metalDrum || e.kind === 'mirror')) return
     const blood = e.type === 'blood',
       burst = e.type === 'smash',
       fire = e.type === 'fire'
@@ -267,9 +288,9 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
     const masonry = e.kind === 'column' || e.kind === 'wall'
     if (masonry) scar(e)
     const power = e.impact ?? 1
-    const hard = masonry || e.kind === 'locker'
-    const debris = hard ? stone : e.kind === 'planter' ? pottery : chips
-    const n = blood ? Math.round(153 + 34 * (power - 1))
+    const hard = metalDrum || masonry || e.kind === 'locker'
+    const debris = metalDrum ? steel : hard ? stone : e.kind === 'planter' ? pottery : chips
+    const n = blast ? 138 : blood ? Math.round(153 + 34 * (power - 1))
       : lamp ? 31 : burst ? 86 : fire ? 11 : hard ? 56 : 42
     let { x, y } = e
     let h = e.height ?? (burst ? 0.83 : combatHeight)
@@ -289,8 +310,9 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       y += reach * dy
       h = hold ? 1.225 + hold.bore + 0.065 : 1.37
     }
-    if (!lamp) puff(x, y, h, angle, e.type, game?.slow)
-    if (!blood && !burst) {
+    if (blast) fireball(x, y)
+    else if (!lamp) puff(x, y, h, angle, e.type, game?.slow)
+    if (!blood && !burst && !blast) {
       const muzzle = e.gun === 'Duet' ? 1.35 : e.gun === 'Twins' ? 0.83 : 1
       const impact = lamp ? 1.48 : hard ? 1 : 0.72
       lighting.flash(x, y, h, angle, fire ? muzzle : impact, !fire)
@@ -299,7 +321,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
       // A tight jet carries the impact direction, with a wider mist and a little backspray.
       const back = blood && i % 7 === 1
       const jet = blood && !back && i % 3 === 0
-      const spread = burst ? Math.PI : fire ? 0.48 : jet ? 0.38 : 1.25
+      const spread = blast || burst || e.chandelier ? Math.PI : fire ? 0.48 : jet ? 0.38 : 1.25
       const dir = angle + (back ? Math.PI : 0) + rnd(-spread, spread)
       const spark = lamp || fire || (!blood && !burst && i % (hard ? 3 : 2) !== 0)
       const v = spark ? rnd(2, hard ? 16 : 11) : jet ? rnd(3.2, 6.7 + power) : rnd(0.46, back ? 3.6 : blood ? 6.5 : 8.2)
@@ -311,7 +333,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
         y,
         h,
         vx, vy,
-        vh: rnd(-2.3, 4.3),
+        vh: blast ? rnd(-1, 7.8) : rnd(-2.3, 4.3),
         dir,
         life,
         duration: life,
@@ -321,7 +343,7 @@ export function effects(scene, surfaces, bounds = marlowe.bounds) {
         c: lamp && i % 2 ? 0xffffe4 : pick(blood ? reds : spark ? brass : debris),
         r: blood
           ? 0.019 + Math.random() ** 1.55 * (jet ? 0.084 : 0.055)
-          : spark ? rnd(0.026, 0.062) : rnd(0.021, burst ? 0.118 : 0.072),
+          : spark ? rnd(0.026, 0.062) : rnd(0.021, blast ? 0.16 : burst ? 0.118 : 0.072),
       })
     }
     if (parts.length > particleLimit) parts = parts.slice(-particleLimit)

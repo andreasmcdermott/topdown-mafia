@@ -1,3 +1,6 @@
+import { barrel, mirror, chandeliers } from './breakables.js'
+import { train } from './train.js'
+import { clubFloor, clubProp, clubScene } from './club.js'
 import * as T from 'three'
 import { tableLayout, pocketRadius } from './billiards.js'
 import { builder, canvasMap, plane, halo, sun } from './geometry.js'
@@ -169,6 +172,8 @@ function floor() {
 function decorate(b, r) {
   const { x, y: z, w, h: d, kind } = r,
     { box, tube, ball, piece } = b
+  if (kind === 'barrel') return barrel(b, x, z)
+  if (kind === 'mirror') return mirror(b, x, z, w, d)
   if (kind === 'wall') {
     const v = w < d,
       t = v ? d : w
@@ -300,9 +305,14 @@ function decorate(b, r) {
   }
 }
 export function hotel(scene, game) {
+  if (game.map.id === 'express') return train(scene, game, decorate)
   scene.background = new T.Color(0x100f16)
+  const club = game.map.id === 'speakeasy'
   const freight = game.map.id === 'freight'
-  scene.add(freight ? terminalFloor(game.map) : floor())
+  const ground = club ? clubFloor(game.map) : freight ? terminalFloor(game.map) : floor()
+  scene.add(ground)
+  const animate = club ? clubScene(scene, game) : ground.userData.update
+  const lightFixtures = chandeliers(scene, game)
   scene.add(new T.HemisphereLight(freight ? 0xb5d9ff : 0xc3cdff, 0x94759d, 0.87))
   // A single oblique key casts moving silhouettes from characters, props and
   // swinging doors. Spend shadow texels on the camera footprint, not the map.
@@ -337,7 +347,8 @@ export function hotel(scene, game) {
     const movable = isFinite(r.hp)
     const structural = r.kind === 'column' || r.kind === 'wall'
     const bucket = movable ? builder() : structural ? masonry : b
-    if (!freight || !industrialProp(bucket, r)) decorate(bucket, r)
+    const handled = club ? clubProp(bucket, r) : freight && industrialProp(bucket, r)
+    if (!handled) decorate(bucket, r)
     let shadowParent = scene
     if (movable) {
       const o = bucket.bake()
@@ -372,7 +383,9 @@ export function hotel(scene, game) {
     props,
     surfaces,
     focusShadows,
-    update(doors) {
+    update(doors, g, dt) {
+      animate?.(g, dt)
+      lightFixtures(g)
       doors.forEach((d, i) =>
         doorMeshes[i].forEach((o, j) => {
           const leaf = d.panels[j]

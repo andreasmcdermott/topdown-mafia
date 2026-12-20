@@ -27,7 +27,7 @@ test('terminal patrols and the two routes into dispatch are navigable', () => {
   assert.ok(g.route(scales, { x: 36, y: 20 }).every((p) => freight.roomAt(p) === freight.roomAt(scales)))
 })
 
-test('Freight Terminal can be cleared via the loading floor, dispatch, stores and lockers', () => {
+test('Freight Terminal can be cleared via Dispatch, the quay, Rum Row and the old warehouses', () => {
   const f = new Game(1929, 'Medium', freight)
   const p = f.player
   const goals = [
@@ -43,6 +43,26 @@ test('Freight Terminal can be cleared via the loading floor, dispatch, stores an
     [36, 6],
     [41, 6],
     [46, 6],
+    [55.5, 6],
+    [62.15, 5],
+    [66.4, 6.1],
+    [72, 5],
+    [77.9, 5],
+    [77.9, 12.45],
+    [76, 12.45],
+    [76, 17.24],
+    [72.26, 17.24],
+    [72.26, 19],
+    [66, 19],
+    [66, 12.13],
+    [61.68, 12.13],
+    [61.68, 17.85],
+    [59.1, 19],
+    [54, 19],
+    [53.6, 18],
+    [48, 18],
+    [47, 17.8],
+    [46.8, 15],
     [46, 13],
     [46, 15],
     [47, 17.8],
@@ -85,8 +105,20 @@ test('Freight Terminal can be cleared via the loading floor, dispatch, stores an
   }
   assert.equal(f.status, 'won')
   assert.equal(visited.size, freight.rooms.length)
-  assert.equal(f.hits, 17)
+  assert.equal(f.hits, 29)
   assert.ok(f.events.some((e) => e.type === 'equip'))
+})
+
+test('a single shot down Rum Row blows out the first stack and leaves the far drums intact', () => {
+  const g = new Game(1929, 'Medium', freight)
+  Object.assign(g.player, { x: 67.6, y: 11.25 })
+  g.tick({ fire: true, yaw: Math.PI, target: { x: 63.2, y: 10.98 } })
+  for (let i = 0; i < 0.6 / STEP; i++) g.tick({})
+  assert.equal(g.fired, 1)
+  assert.deepEqual(g.events.filter((e) => e.type === 'explosion').map((e) => e.x), [63.2, 61.2, 59.2])
+  assert.ok(g.events.some((e) => e.type === 'smash' && e.kind === 'crate'))
+  assert.equal(g.solid.filter((r) => r.kind === 'barrel').length, 2)
+  assert.equal(g.status, 'playing')
 })
 
 test('the terminal uses its own breakables and vaultable pallets on every retry', () => {

@@ -57,6 +57,8 @@ export const sceneryHeights = {
   shelf: 1.63,
   ...lowFurniture,
   locker: 1.76,
+  barrel: 1.38,
+  mirror: 1.69,
   crate: 1.58,
   planter: 0.76,
   piano: 1.44,

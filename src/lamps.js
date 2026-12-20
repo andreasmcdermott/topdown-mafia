@@ -21,7 +21,7 @@ export class Lamps {
       } else this.tables.push(lamp)
     }
     for (const r of game.solid) {
-      if (r.kind === 'desk') add('desk', r.x + r.w * 0.34, r.y - 0.31, 1.65)
+      if (r.kind === 'desk' && !r.plates) add('desk', r.x + r.w * 0.34, r.y - 0.31, 1.65)
       if (r.kind === 'pallet') add('work', r.x + 0.93, r.y - 0.24, 1.17)
     }
     for (const d of game.doors) {

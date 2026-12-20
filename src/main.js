@@ -6,6 +6,8 @@ import { street } from './street.js'
 import { Game, STEP, difficulties } from './sim.js'
 import { initPhysics } from './ragdolls.js'
 import { marlowe } from './level.js'
+import { speakeasy } from './speakeasy.js'
+import { express } from './express.js'
 import { freight } from './freight.js'
 import { Crossing, Escape, river, getaway } from './road.js'
 import { roadView } from './roadview.js'
@@ -14,7 +16,7 @@ import { cityView } from './cityView.js'
 import { makeView } from './gameview.js'
 import { shakeLevels } from './cameraShake.js'
 import { advanceDeath, deathSlowEnd, deathDuration } from './death.js'
-import { enableAudio, motor, sound, setMix, setVolumes, nextTrack } from './audio.js'
+import { enableAudio, motor, band, sound, setMix, setVolumes, nextTrack } from './audio.js'
 
 const paths = import.meta.glob('../models/*.glb', {
   query: '?url',
@@ -23,8 +25,8 @@ const paths = import.meta.glob('../models/*.glb', {
 })
 const $ = (id) => document.getElementById(id)
 const cursor = menuCursor($('menu-cursor'), $('overlay'))
-const maps = [marlowe, river, freight, getaway]
-// Keep the city independent of the four standalone chapters.
+const maps = [marlowe, river, freight, getaway, speakeasy, express]
+// Keep the city independent of the standalone chapters.
 let driveSession, cityJob
 const views = new Map()
 const difficultyNames = Object.keys(difficulties)
@@ -155,16 +157,36 @@ function guide(map) {
   $('foot-controls').hidden = road
   $('road-controls').hidden = !road
   $('manual').querySelector('p').hidden = road
-  $('mission').textContent = map === freight ? 'Clear Pier 7.' : 'Clear the Marlowe.'
-  $('manual').querySelector('p:last-child').textContent =
+  const tip = $('manual').querySelector('p:last-child')
+  if (!road) {
+    const [mission, advice] = {
+      marlowe: [
+        'Clear the Marlowe.',
+        'Walk into doors or shoot them open. Gunfire carries through open doors to the next room. Vault low cover and flank guards while they reload.',
+      ],
+      freight: [
+        'Clear Pier 7.',
+        'Take the loading floor or the lockers to reach the docks. Dive over pallets and shoot red barrels from cover. Blasts can kill you too.',
+      ],
+      speakeasy: [
+        'Clear the Bluebird to claim the ledger.',
+        'Shoot a chandelier to bring it down. Red barrels explode in chains. Look for a hidden door behind the bottles in High Rollers. Guests will run when the shooting starts.',
+      ],
+      express: [
+        'Reach the Don and clear every car.',
+        'Push east through the coaches. Cleared cars can fall away behind you, so take a loaded weapon before crossing the gangway. Watch for red barrels in Railway Post.',
+      ],
+    }[map.id]
+    $('mission').textContent = mission
+    tip.textContent = advice
+    return
+  }
+  tip.textContent =
     map === city
-      ? 'Follow the gold route on the minimap or drive to any marked job. Wins reveal new leads. Ram the striped car into a wall or outrun it. City progress lasts until you reload this page.'
+      ? 'Follow the gold route or drive to any marked job. The Speakeasy has three entrances (S, K, A). Wins reveal new leads. Ram the striped car into a wall or outrun it. Reloading the page resets progress.'
       : drive
         ? 'Ram gold-striped cars before the red bar fills. Their Tommy guns can wreck the Lark. Avoid green traffic and beat the clock.'
-        : road
-          ? 'Duck when the ring turns red. Three marks mean a Tommy-gun burst. Traffic blocks shots. Reload while ducking or let both pistols reload automatically when empty.'
-          : 'Walk into doors or shoot them open. Gunfire carries through open doors to the next room. Vault low cover and flank guards while they reload.'
-  if (!road) return
+        : 'Duck when the ring turns red. Three marks mean a Tommy-gun burst. Traffic blocks shots. Reload while ducking or let both pistols reload automatically when empty.'
   const rows =
     map === city
       ? [
@@ -218,6 +240,7 @@ function show(mode) {
   const drive = game.map === getaway
   const chase = game.map === river
   const inCity = game.map === city
+  if (game.map !== speakeasy || home) band(null)
   if (!live || !(drive || chase || inCity)) motor(null)
   $('home').querySelector('[data-action="play"] span').textContent =
     game.map === marlowe || inCity ? 'Start game' : 'Play ' + game.map.name
@@ -279,6 +302,7 @@ function show(mode) {
       ],
     }[mode]
     $('headline').textContent = name
+    $('ledger').hidden = mode !== 'won' || game.map !== speakeasy
     $('results').hidden = inCity || !['pause', 'dead', 'won'].includes(mode)
     if (!$('results').hidden) {
       const count = game.enemies.filter((e) => !e.alive).length
@@ -327,7 +351,7 @@ function start(map = game.map, job = null) {
       ? new Escape(map, settings.difficulty)
       : road
         ? new Crossing(map, settings.difficulty)
-        : new Game(1929, settings.difficulty, map)
+        : new Game(1929, settings.difficulty, map, job?.entrance)
   if (inCity) game.park()
   $('tally').removeAttribute('aria-label')
   view = views.get(map)
@@ -705,7 +729,8 @@ function draw(now) {
         if (endingAge >= deathDuration) show(game.status)
       }
     }
-    renderer.render(view.scene, view.cam)
+    if (view.render) view.render(renderer)
+    else renderer.render(view.scene, view.cam)
   }
 }
 async function boot() {

@@ -1,7 +1,7 @@
 import { floorPlan, rect } from './level.js'
 
-// The two routes share the receiving bay and converge at the scales.
-// The cross door lets a player flank the loading crew from the lockers.
+// Beyond the scales, the office and warehouse routes meet twice more.
+// Both the mess and the rum stacks open directly onto the timber quay.
 export const freight = floorPlan({
   id: 'freight',
   name: 'Freight Terminal',
@@ -14,6 +14,12 @@ export const freight = floorPlan({
     { name: 'The Scales', x: 32, y: 0, w: 8, h: 24 },
     { name: 'Dispatch', x: 40, y: 0, w: 10, h: 11 },
     { name: 'Bonded Stores', x: 40, y: 11, w: 10, h: 13 },
+    { name: 'Customs Cage', x: 50, y: 0, w: 11, h: 9 },
+    { name: 'Winch House', x: 50, y: 9, w: 7, h: 15 },
+    { name: 'Rum Row', x: 57, y: 9, w: 13, h: 15 },
+    { name: 'Crew Mess', x: 61, y: 0, w: 9, h: 9 },
+    { name: 'The Quay', x: 70, y: 0, w: 11, h: 15 },
+    { name: 'Pilot House', x: 70, y: 15, w: 11, h: 9 },
   ],
   portals: [
     [9, 7, 'v'],
@@ -25,11 +31,21 @@ export const freight = floorPlan({
     [40, 6, 'v'],
     [40, 19, 'v'],
     [46, 11, 'h'],
+    [50, 6, 'v'],
+    [50, 18, 'v'],
+    [54, 9, 'h'],
+    [57, 19, 'v'],
+    [61, 5, 'v'],
+    [65, 9, 'h'],
+    [70, 5, 'v'],
+    [70, 12, 'v'],
+    [70, 19, 'v'],
+    [76, 15, 'h'],
   ],
   furniture() {
     const props = []
     const add = (...args) => props.push(rect(...args))
-    const stack = (x, y) => add(x, y, 1.48, 1.48, 'crate', 3)
+    const stack = (x, y, cargo = false) => props.push({ ...rect(x, y, 1.48, 1.48, 'crate', 3), cargo })
     const pallet = (x, y) => add(x, y, 2.6, 1.25, 'pallet')
     const lockers = (x, y, w) => add(x, y, w, 0.86, 'locker')
     for (const x of [1.3, 7.7]) {
@@ -68,6 +84,44 @@ export const freight = floorPlan({
     }
     pallet(44.5, 16.3)
     stack(46, 20)
+
+    // Samples, manifests and confiscated liquor.
+    add(55.4, 0.72, 7.6, 0.89, 'shelf')
+    add(54.4, 3.5, 4.6, 1.08, 'desk')
+    lockers(58.6, 7.86, 3.3)
+    stack(59.6, 2.05, true)
+    // Machinery forms a blind corner at the top of the short southern route.
+    for (const x of [51.6, 55.4]) {
+      props.push({ ...rect(x, 14.35, 1.68, 1.68, 'locker'), winch: true })
+      stack(x, 22.45)
+    }
+    stack(51.55, 10.55)
+    // Crossfire between cases of rum. Two separate chains of red drums.
+    const barrel = (x, y) => add(x, y, 0.94, 0.94, 'barrel', 1)
+    for (const x of [59.2, 61.2, 63.2]) barrel(x, 10.98)
+    for (const x of [59.25, 64.2, 67.8]) {
+      stack(x, 14.1, true)
+      stack(x, 15.62, true)
+    }
+    for (const x of [65.4, 67.4]) barrel(x, 22.65)
+    add(60.6, 23.25, 5, 0.86, 'shelf')
+    pallet(63.5, 18.9)
+    stack(62.95, 21.1, true)
+    // Off-duty longshoremen have their own pool table and bottle counter.
+    add(65.5, 1.15, 6.4, 1.12, 'bar')
+    add(65.45, 3.8, 3.74, 1.95, 'pool')
+    // Keep the centre of the planked wharf open for the long sightline.
+    for (const x of [71.45, 79.55]) {
+      stack(x, 1.5)
+      stack(x, 8.15, true)
+      add(x, 13.48, 0.79, 0.79, 'column')
+    }
+    pallet(75.6, 7.5)
+    stack(74, 10.35)
+    add(75.8, 19.3, 4.2, 1.17, 'desk')
+    add(75.5, 23.31, 6.7, 0.86, 'shelf')
+    stack(79.45, 16.45)
+    stack(71.55, 22.45)
     return props
   },
   guards: [
@@ -164,5 +218,61 @@ export const freight = floorPlan({
     ],
     ['Vince', [[43.8, 21.8]], -2.1],
     ['Bruno', [[44, 13]], 1.99],
+    ['Nell', [[55.2, 2.17]], 1.94],
+    [
+      'Vince',
+      [
+        [52.2, 5.48],
+        [59.25, 5.48],
+      ],
+    ],
+    ['Bruno', [[53.55, 20.85]], -1.81],
+    [
+      'Slug',
+      [
+        [58.5, 17.4],
+        [66.1, 17.4],
+        [66.1, 12],
+        [66.1, 17.4],
+      ],
+    ],
+    ['Bruno', [[62.2, 12.13]], 1.87],
+    [
+      'Vince',
+      [
+        [68.38, 20.9],
+        [68.38, 18.1],
+        [65.95, 18.1],
+        [68.38, 18.1],
+      ],
+    ],
+    ['Nell', [[59.33, 21.5]], -0.67],
+    [
+      'Slug',
+      [
+        [63, 6.35],
+        [68.15, 6.35],
+        [68.15, 2.48],
+        [68.15, 6.35],
+      ],
+    ],
+    ['Bruno', [[78.1, 3.25]], 2.58],
+    [
+      'Vince',
+      [
+        [77.85, 12.6],
+        [77.85, 6.1],
+        [73, 6.1],
+        [77.85, 6.1],
+      ],
+    ],
+    [
+      'Vince',
+      [
+        [73.17, 17.1],
+        [77.75, 17.1],
+      ],
+    ],
+    ['Nell', [[78.48, 21.25]], -2.52],
   ],
 })
