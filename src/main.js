@@ -158,7 +158,7 @@ function guide(map) {
   $('mission').textContent = map === freight ? 'Clear Pier 7.' : 'Clear the Marlowe.'
   $('manual').querySelector('p:last-child').textContent =
     map === city
-      ? 'Follow the gold route or drive to any marked job. Wins reveal new leads. Ram the striped car into a wall or outrun it. City progress lasts until you reload this page.'
+      ? 'Follow the gold route on the minimap or drive to any marked job. Wins reveal new leads. Ram the striped car into a wall or outrun it. City progress lasts until you reload this page.'
       : drive
         ? 'Ram gold-striped cars before the red bar fills. Their Tommy guns can wreck the Lark. Avoid green traffic and beat the clock.'
         : road

@@ -127,31 +127,7 @@ function dashboard(game, cam, pointer) {
   }
   const px = innerHeight / (2 * cam.top)
   if (!game.bigMap) {
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1],
-        b = points[i],
-        d = dist(a, b)
-      remaining += d
-      const yaw = Math.atan2(b.y - a.y, b.x - a.x)
-      const gap = 3.8
-      for (let at = (game.time * 2) % gap; at < d; at += gap) {
-        const x = a.x + Math.cos(yaw) * at,
-          y = a.y + Math.sin(yaw) * at
-        if (Math.hypot(p.x - x, p.y - y) < 3.3 || Math.hypot(job.x - x, job.y - y) < 3.6) continue
-        const [u, w] = pixel(x, y)
-        hud.save()
-        hud.translate(u, w)
-        hud.rotate(yaw)
-        hud.strokeStyle = '#ffda85b3'
-        hud.lineWidth = Math.max(2, px * 0.105)
-        hud.beginPath()
-        hud.moveTo(-px * 0.25, -px * 0.38)
-        hud.lineTo(px * 0.15, 0)
-        hud.lineTo(-px * 0.25, px * 0.38)
-        hud.stroke()
-        hud.restore()
-      }
-    }
+    for (let i = 1; i < points.length; i++) remaining += dist(points[i - 1], points[i])
     for (const marker of game.known) {
       const [x, y] = pixel(marker.x, marker.y)
       const color = game.cleared.has(marker.id) ? green : gold

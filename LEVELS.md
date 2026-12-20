@@ -4,7 +4,7 @@ Select **Choose level** from the main menu, pause menu or defeat screen to start
 
 ## City drive
 
-Choose **City drive** on the main menu. The hotel is straight ahead. For a different start, select Freight Terminal and turn right at the first intersection. Any marked job will accept you, regardless of which one the gold arrows point to.
+Choose **City drive** on the main menu. The hotel is straight ahead. For a different start, select Freight Terminal and turn right at the first intersection. The minimap shows the selected route in gold. You can enter any marked job.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |

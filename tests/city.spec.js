@@ -24,6 +24,7 @@ test('drive to a job, win, follow leads, and leave the standalone chapters intac
   await city.click()
   const hint = page.locator('#take span')
   await expect(page.locator('#room')).toHaveText('Port Mercy')
+  await expect(hint).toHaveText('The Marlowe · 32 m · Change job')
   await page.keyboard.press('h')
   await expect(page.locator('#manual')).toContainText('Handbrake')
   await page.keyboard.press('h')
