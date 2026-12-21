@@ -10,7 +10,7 @@ export class Fixtures {
     this.items = []
     this.columns = new Map()
     this.pianos = new Map()
-    this.coins = []
+    this.bells = []
     this.moving = new Set()
     const add = (kind, x, y, z) => {
       const item = {
@@ -36,12 +36,14 @@ export class Fixtures {
         this.pianos.set(prop, keys)
       }
       if (prop.kind === 'desk' && !prop.plates && prop.y > 10) {
-        this.bell = add('bell', x + 0.86, 1.19, z + 0.16)
-        this.rings = 0
+        const bell = add('bell', x + 0.86, 1.19, z + 0.16)
+        bell.rings = 0
+        bell.coins = []
+        this.bells.push(bell)
         for (let i = 0; i < 23; i++) {
           const coin = add('coin', 0, 0, 0)
           coin.hidden = true
-          this.coins.push(coin)
+          bell.coins.push(coin)
         }
       }
     }
@@ -96,19 +98,19 @@ export class Fixtures {
         this.game.emit('piano', shot, { note: index })
       }
     }
-    const bell = this.bell
-    if (!bell || bell.volley === volley) return
     const dx = shot.x - x, dy = shot.y - y
-    const p = bell.position
-    const t = Math.min(1, Math.max(0, ((p.x - x) * dx + (p.z - y) * dy) / (dx * dx + dy * dy)))
-    if (Math.hypot(x + dx * t - p.x, y + dy * t - p.z) > 0.22) return
-    bell.volley = volley
-    bell.age = 0
-    this.moving.add(bell)
-    const jackpot = ++this.rings === 3
-    this.game.emit('bell', { x: p.x, y: p.z }, { jackpot })
-    if (jackpot) {
-      for (const [i, coin] of this.coins.entries()) {
+    for (const bell of this.bells) {
+      if (bell.volley === volley) continue
+      const p = bell.position
+      const t = Math.min(1, Math.max(0, ((p.x - x) * dx + (p.z - y) * dy) / (dx * dx + dy * dy)))
+      if (Math.hypot(x + dx * t - p.x, y + dy * t - p.z) > 0.22) continue
+      bell.volley = volley
+      bell.age = 0
+      this.moving.add(bell)
+      const jackpot = ++bell.rings === 3
+      this.game.emit('bell', { x: p.x, y: p.z }, { jackpot })
+      if (!jackpot) continue
+      for (const [i, coin] of bell.coins.entries()) {
         coin.position.set(p.x, 1.54, p.z)
         this.launch(coin, i * 2.4, 1 + Math.random() * 3.5, 2 + Math.random() * 4)
       }

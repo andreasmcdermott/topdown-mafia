@@ -115,7 +115,7 @@ Bullets leave holes on the [vertical faces of walls and pillar shafts](previews/
 
 All three pianos play notes across two octaves. Aim along the keyboard or try a shotgun chord. The samples come from Alexander Holm’s [Salamander Grand Piano](https://github.com/Tonejs/audio/tree/master/salamander), trimmed, faded and repitched under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
-The lobby bell rings when shot. Three separate hits release a shower of coins, once per round. The coins are decorative. A shotgun volley counts as one ring.
+Every desk bell rings when shot. Each bell releases a shower of coins on its third hit, once per round. The coins are decorative. A shotgun volley counts as one ring.
 
 [Watch the billiard balls bank and drop](previews/Billiards.mp4) · [Watch Rook vault the office desk and pool table](previews/Vault.mp4) · [Watch Bruno clear the bar and reload](previews/Glass.mp4) · [Watch the staged slow-motion ragdoll demo](previews/Ragdolls.mp4) · [See the desk, billiard hall and bar impacts](previews/Impacts.mp4)
 

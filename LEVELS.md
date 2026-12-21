@@ -103,7 +103,7 @@ Break through the baggage stacks, use the sleeping compartments for cover and va
 
 ![Chandeliers and teller windows in the banking hall](previews/MercyBank.jpg)
 
-Clear 26 guards in nine rooms. The centre doors lead straight into the banking hall. Each teller window stops one shot. Fire again through the gap or dive across the counter. The chandeliers above the two side aisles can take out passing patrols.
+Clear 26 guards in nine rooms. The centre doors lead straight into the banking hall. Guards can see through the teller windows. The first bullet shatters the glass and keeps going, even when a guard fires it. Dive through the gap to cross the counter. The chandeliers above the two side aisles can take out passing patrols.
 
 To get behind the tellers, take the west route through Records and the Counting Room, or head east through Private Clients and Safe Deposit. Watch the fuel drums in the Mail Room.
 

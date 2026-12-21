@@ -618,22 +618,44 @@ test('piano strikes match the keys, suppress duplicate pellets and release after
 test('the lobby bell gives one reward after three separate volleys, ignoring dives and misses', () => {
   const { game, physics } = fixture()
   const { fixtures } = physics.loose
-  const { x, z } = fixtures.bell.position
+  const [bell] = fixtures.bells
+  const { x, z } = bell.position
   const strike = (volley, side = 0, vault = null) =>
     physics.loose.sweep(x + side, z + 0.5, { x: x + side, y: z - 0.5, volley, vault, dir: -Math.PI / 2 })
   strike(1, 0, { dodgeDir: 0 })
   strike(2, 0.3)
-  assert.equal(fixtures.rings, 0)
+  assert.equal(bell.rings, 0)
   for (let i = 0; i < 7; i++) strike(3)
   strike(4)
-  assert.ok(fixtures.coins.every((c) => c.hidden))
+  assert.ok(bell.coins.every((c) => c.hidden))
   strike(5)
   strike(6)
   assert.deepEqual(game.events.filter((e) => e.type === 'bell').map((e) => e.jackpot), [false, false, true, false])
-  assert.ok(fixtures.coins.every((c) => !c.hidden && c.body))
+  assert.ok(bell.coins.every((c) => !c.hidden && c.body))
   for (let i = 0; i < 260; i++) physics.tick(STEP * 2)
-  assert.ok(fixtures.coins.every((c) => !c.body && c.position.y > 0))
+  assert.ok(bell.coins.every((c) => !c.body && c.position.y > 0))
   physics.dispose()
+})
+
+test('every bank desk bell rings and pays out independently, once per round', (t) => {
+  const game = new Game(1929, 'Medium', bank)
+  const physics = new Ragdolls(new Scene(), game)
+  t.after(() => physics.dispose())
+  const { bells } = physics.loose.fixtures
+  assert.equal(bells.length, 3)
+  for (const bell of bells) {
+    const { x, z } = bell.position
+    for (let i = 0; i < 4; i++) {
+      const volley = {}
+      for (let pellet = 0; pellet < 7; pellet++)
+        game.shot({ x, y: z + 0.49, dir: -Math.PI / 2, speed: 30, age: 0, volley }, 0.03)
+      assert.equal(bell.rings, i + 1)
+      assert.ok(bell.coins.every((c) => c.hidden === (i < 2)))
+    }
+  }
+  const events = game.events.filter((e) => e.type === 'bell')
+  assert.equal(events.length, 12)
+  assert.equal(events.filter((e) => e.jackpot).length, 3)
 })
 
 test('a desk lamp shatters once without stopping the shot and returns on restart', () => {

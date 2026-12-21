@@ -175,7 +175,7 @@ function guide(map) {
       ],
       bank: [
         'Clear Mercy Bank and the gold reserve.',
-        'Break the teller glass to fire across the counters, or flank through the offices. Walk up to the vault or shoot it open from cover. The doors stay open.',
+        'Both sides can see and shoot through the teller glass. Flank through the offices. Walk up to the vault or shoot it open from cover. The doors stay open.',
       ],
       express: [
         'Reach the Don and clear every car.',

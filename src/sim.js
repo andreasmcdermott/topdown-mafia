@@ -379,6 +379,8 @@ export class Game extends Run {
     const top = Math.min(a.y, b.y) - pad - 1e-8,
       bottom = Math.max(a.y, b.y) + pad + 1e-8
     for (const r of list) {
+      // Intact teller glass blocks movement and throws, but guards see through it.
+      if (!nav && r.pane) continue
       if (
         !r.rotated &&
         (r.x + r.w / 2 < left || r.x - r.w / 2 > right || r.y + r.h / 2 < top || r.y - r.h / 2 > bottom)
@@ -556,7 +558,7 @@ export class Game extends Run {
     for (const p of [e, ...this.nodes]) {
       const distance = dist(e, p)
       if (distance >= travel || this.map.roomAt(p) !== e.home || dist(p, door) < 2.4) continue
-      if (this.solid.some((b) => b.tall && hitBox(p, door, b) <= 1)) continue
+      if (this.solid.some((b) => b.tall && !b.pane && hitBox(p, door, b) <= 1)) continue
       if (this.enemies.some((a) => a !== e && a.alive && dist(a.refuge || a, p) < 1.1)) continue
       if (!this.clear(e, p, true, this.blocks)) continue
       if (p === e) return null
@@ -602,7 +604,7 @@ export class Game extends Run {
         const a = (i * Math.PI) / 12
         const p = { x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r }
         if (roomAt(p) !== room || dist(p, e.goal) < (e.state === 'defend' ? 2.4 : 1.6)) continue
-        if (!this.solid.some((b) => b.tall && hitBox(e.goal, p, b, -0.12) <= 1)) continue
+        if (!this.solid.some((b) => b.tall && !b.pane && hitBox(e.goal, p, b, -0.12) <= 1)) continue
         if (this.blocks.some((b) => hitBox(p, p, b, radius + 0.04) <= 1)) continue
         if (this.enemies.some((other) => other !== e && other.alive && dist(other.refuge || other, p) < 0.85))
           continue
@@ -667,7 +669,7 @@ export class Game extends Run {
       if (d.open || d.hold || !d.rooms.includes(here) || !d.rooms.includes(there)) continue
       const range = dist(e, d)
       if (range < 1.7 || range > 5 || Math.abs(wrap(angle(e, d) - e.yaw)) > 0.14) continue
-      if (this.cover.some((b) => !d.panels.includes(b) && hitBox(e, d, b) <= 1)) continue
+      if (this.cover.some((b) => !b.pane && !d.panels.includes(b) && hitBox(e, d, b) <= 1)) continue
       if (this.enemies.some((a) => a !== e && a.alive && hitCircle(e, d, a) <= 1)) continue
       this.fire(e, angle(e, d), d)
       // Let the first round reach the latch before considering a second shot.
@@ -845,9 +847,9 @@ export class Game extends Run {
     if (twins || a.gun === 'Revolver') {
       if (twins) a.side *= -1
       // Trace the reach of the arm to avoid shooting through adjacent cover.
-      origin = { ...copy(a), owner: a }
+      origin = { ...copy(a), owner: a, dir: yaw }
       const tip = pistolOrigin(a, yaw)
-      obstruction = this.traceTo(origin, tip)
+      obstruction = this.traceTo(origin, tip, true)
       origin.height = tip.height
       // Converge on the reticle, but never fire backward when the mouse is over Rook.
       const aim =
@@ -976,15 +978,14 @@ export class Game extends Run {
     p.ammo = p.cool = p.flash = 0
     this.emit('throw', p)
   }
-  // Both projectiles stop at the first contact, including a moving door panel.
-  trace(s, dt) {
+  trace(s, dt, bullet = false) {
     s.age += dt
     return this.traceTo(s, {
       x: s.x + Math.cos(s.dir) * s.speed * dt,
       y: s.y + Math.sin(s.dir) * s.speed * dt,
-    })
+    }, bullet)
   }
-  traceTo(s, end) {
+  traceTo(s, end, bullet = false) {
     let best = Infinity,
       hit
     for (const b of this.cover) {
@@ -1008,6 +1009,12 @@ export class Game extends Run {
     }
     s.x += (end.x - s.x) * best
     s.y += (end.y - s.y) * best
+    // Only break a pane if it was the nearest contact. Finish this same
+    // segment so glass costs no range, time or extra accuracy credit.
+    if (bullet && hit.pane) {
+      this.destroy(hit, s)
+      return this.traceTo(s, end, true)
+    }
     return hit
   }
   advanceThrow(s, dt) {
@@ -1042,7 +1049,7 @@ export class Game extends Run {
   shot(s, dt) {
     const x = s.x,
       y = s.y
-    const hit = this.trace(s, dt)
+    const hit = this.trace(s, dt, true)
     // Decorative items only see the segment actually travelled, up to the first solid hit.
     if (this.overhead.length) clipChains(this, { x, y }, s)
     this.onShotSegment?.(x, y, s, hit)
@@ -1066,7 +1073,9 @@ export class Game extends Run {
     this.dirtyGraph = true
     this.onDestroy?.(hit, shot.dir)
     if (hit.kind === 'barrel') detonate(this, hit, shot)
-    if (hit.kind === 'mirror')
+    if (hit.pane)
+      this.emit('shatter', shot, { height: 1.45, dir: shot.dir, pane: true })
+    else if (hit.kind === 'mirror')
       this.emit('shatter', hit, { height: 1.27, dir: shot.dir + Math.PI, pane: true })
   }
   hitShot(s, hit) {
