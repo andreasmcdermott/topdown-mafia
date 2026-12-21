@@ -94,6 +94,82 @@ test('physics respects pause and game time, and a wall blocks a moving body', ()
   physics.dispose()
 })
 
+test('a shot-open door cannot fling a falling guard even across a long render frame', (t) => {
+  t.mock.method(Math, 'random', () => 0.55)
+  const { physics, game, fall } = fixture()
+  t.after(() => physics.dispose())
+  const door = game.doors[4]
+  const { body } = fall(1, door.x + 0.9, door.y + 0.52, 0, false)
+  game.hitShot({ x: door.x, y: door.y, owner: game.player, dir: Math.PI / 2, age: 0 }, door.panels[1])
+  // Rendering can advance the swing by ten 120 Hz steps before Rapier sees it.
+  for (let frame = 0; frame < 24; frame++) {
+    for (let i = 0; i < 10; i++) game.updateDoors(STEP)
+    physics.tick(10 * STEP)
+    if (frame === 2) assert.equal(door.open, 1)
+    for (const { rb } of body.parts) {
+      const v = rb.linvel()
+      assert.ok(Math.hypot(v.x, v.y, v.z) < 10, 'a leaf accelerated a limb')
+    }
+  }
+})
+
+test('a ragdoll across either threshold holds the door until the body clears', (t) => {
+  t.mock.method(Math, 'random', () => 0.55)
+  for (const index of [2, 4]) {
+    const { physics, game, fall } = fixture()
+    t.after(() => physics.dispose())
+    const door = game.doors[index]
+    const step = () => {
+      game.updateDoors(STEP)
+      physics.tick(STEP)
+    }
+    Object.assign(door, { open: 1, hold: 5, direction: 1 })
+    game.updateDoors(0)
+    const { body } = fall(1, 6, 17, 0, false)
+    for (let i = 0; i < 4 / STEP; i++) step()
+    // Move the entire settled pose with the chest across one leaf.
+    function place(x, z) {
+      const chest = body.chest.translation()
+      for (const { rb } of body.parts) {
+        const p = rb.translation()
+        rb.setTranslation({ x: x + p.x - chest.x, y: p.y, z: z + p.z - chest.z }, false)
+      }
+      step()
+    }
+    // In one orientation the body arrives when the door is already closing.
+    if (door.v) {
+      door.hold = 0
+      for (let i = 0; i < 0.2 / STEP; i++) step()
+      assert.ok(door.open > 0 && door.open < 1)
+    }
+    place(door.x + (door.v ? 0 : 0.5), door.y + (door.v ? 0.5 : 0))
+    const rest = body.chest.translation()
+    for (let i = 0; i < 2 / STEP; i++) step()
+    assert.equal(door.open, 1)
+    assert.ok(new Vector3().copy(rest).distanceTo(body.chest.translation()) < 0.02)
+    place(6, 17)
+    for (let i = 0; i < 1 / STEP; i++) step()
+    assert.equal(door.open, 0)
+  }
+})
+
+test('a closed door still catches a body thrown against it after a swing', (t) => {
+  const { physics, game, fall } = fixture()
+  t.after(() => physics.dispose())
+  const door = game.doors[4]
+  door.hold = 0.45
+  for (let i = 0; i < 1.2 / STEP; i++) {
+    game.updateDoors(STEP)
+    physics.environment.sync()
+  }
+  assert.equal(door.open, 0)
+  const { body } = fall(0, door.x, door.y + 1, -Math.PI / 2, false, { vy: -2 }, 2.4)
+  for (let i = 0; i < 2 / STEP; i++) {
+    physics.tick(STEP)
+    assert.ok(body.chest.translation().z > door.y)
+  }
+})
+
 test('destructible furniture supports a fall and releases it when removed', () => {
   const { physics, game, fall } = fixture()
   const crate = game.solid.find((s) => s.kind === 'crate' && s.x === 28)

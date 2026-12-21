@@ -63,6 +63,9 @@ export function swingDoors(game, dt) {
       push(game, d, across > 0 ? -1 : 1, false)
       break
     }
+    // Reopen if a falling body reaches the threshold during the return swing.
+    // Retry periodically so a body sliding clear releases the door.
+    if (d.open && !d.hold && game.doorBlocked?.(d)) d.hold = 0.2
     if (d.hold) d.open = Math.min(1, d.open + (d.kicked ? 7 : 4.7) * dt)
     else {
       d.kicked = false

@@ -9,6 +9,12 @@ export const initPhysics = () => R.init()
 const V = Vector3,
   Q = Quaternion
 const up = new V(0, 1, 0)
+// Rapier packs membership above the 16-bit contact mask. Only the linked
+// body parts belong exclusively to this group. Loose props keep all bits.
+const bodyGroup = 1
+const bodyContacts = (bodyGroup << 16) | 0xffff
+const swingContacts = 0xffffffff ^ bodyGroup
+
 function scenery(world, game) {
   const solids = new Map(),
     doors = []
@@ -32,9 +38,27 @@ function scenery(world, game) {
   for (const door of game.doors)
     for (const leaf of door.panels) {
       const panel = box(leaf.x, leaf.y, gap / 2, thickness, sceneryHeights.door)
-      doors.push({ leaf, panel })
+      doors.push({ door, leaf, panel })
     }
+  // Check the full width of both closed leaves, including a little clearance
+  // on each face. The dynamic query includes sleeping limbs in the doorway.
+  const threshold = new R.Cuboid(gap / 2, sceneryHeights.door / 2, thickness / 2 + 0.08)
+  const horizontal = new Q()
+  const vertical = new Q().setFromAxisAngle(up, Math.PI / 2)
+  const isBody = (collider) => collider.collisionGroups() === bodyContacts
   return {
+    blocked(door) {
+      return !!world.intersectionWithShape(
+        { x: door.x, y: sceneryHeights.door / 2, z: door.y },
+        door.v ? vertical : horizontal,
+        threshold,
+        R.QueryFilterFlags.ONLY_DYNAMIC,
+        undefined,
+        undefined,
+        undefined,
+        isBody,
+      )
+    },
     remove(x, y) {
       const key = x + ':' + y
       const c = solids.get(key)
@@ -43,9 +67,16 @@ function scenery(world, game) {
     },
     sync() {
       for (const item of doors) {
-        const { leaf, panel } = item
+        const { door, leaf, panel } = item
         if (leaf.angle === item.angle) continue
         item.angle = leaf.angle
+        // A repositioned static panel can overlap a joint and fire the
+        // entire ragdoll across the room. Restore contact only when shut.
+        const closed = door.open === 0
+        if (item.closed !== closed) {
+          panel.setCollisionGroups(closed ? 0xffffffff : swingContacts)
+          item.closed = closed
+        }
         panel.setTranslation({ x: leaf.x, y: sceneryHeights.door / 2, z: leaf.y })
         panel.setRotation(new Q().setFromAxisAngle(up, -leaf.angle))
       }
@@ -83,7 +114,10 @@ function collapse(world, scene, rig, hit, looseHat) {
         .setLinearDamping(0.48)
         .setAngularDamping(2.1),
     )
-    world.createCollider(shape.setMass(mass).setFriction(0.76).setRestitution(0.04), rb)
+    world.createCollider(
+      shape.setCollisionGroups(bodyContacts).setMass(mass).setFriction(0.76).setRestitution(0.04),
+      rb,
+    )
     const part = { name, bone, rb, center, initial: rotation(bone) }
     parts.push(part)
     return part
@@ -228,6 +262,7 @@ export class Ragdolls {
     }
     game.onBlast = (source, reach) => this.loose.blast(source, reach)
     this.bodies = []
+    game.doorBlocked = (door) => this.bodies.length > 0 && this.environment.blocked(door)
     this.rest = 0
   }
   add(rig, actor, hit, looseHat = Math.random() < 0.65) {
@@ -266,6 +301,7 @@ export class Ragdolls {
     }
   }
   dispose() {
+    this.game.doorBlocked = null
     this.game.onDestroy = this.game.onBlast = null
     this.game.onShotSegment = null
     this.game.onVaultSegment = null
