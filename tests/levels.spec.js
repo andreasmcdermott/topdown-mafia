@@ -2,6 +2,31 @@ import { test, expect } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
+test('the title menu fits every Play label and arrow inside the gold border', async ({ page }) => {
+  await page.goto('/')
+  const play = page.locator('#home [data-action=play]')
+  await expect(play).toBeVisible({ timeout: 15000 })
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height] of [[1920, 1200], [1280, 720], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height })
+    const crowded = await play.evaluate((button) => {
+      const label = button.querySelector('span')
+      const arrow = button.querySelector('.arrow')
+      const names = [...document.querySelectorAll('#levels button span')].map((s) => s.firstChild.textContent)
+      return names.filter((name) => {
+        label.textContent = 'Play ' + name
+        const box = button.getBoundingClientRect()
+        const text = label.getBoundingClientRect()
+        const icon = arrow.getBoundingClientRect()
+        const em = parseFloat(getComputedStyle(button).fontSize)
+        return box.left < 0 || box.right > innerWidth || text.height > 1.5 * em ||
+          text.left - box.left < em || box.right - icon.right < em || icon.left - text.right < em
+      })
+    })
+    expect(crowded, `Play labels at ${width} × ${height}`).toEqual([])
+  }
+})
+
 test('offline level picker, mode-specific help, retry and switching back to the hotel', async ({ page }) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))

@@ -760,7 +760,15 @@ progress::-moz-progress-bar { background: currentColor; }
   .menu .secondary { padding-block: .36em; }
 }
 .menu .primary {
+  width: max-content;
+  min-width: min(90vw, clamp(238px, 32vh, 364px));
+  max-width: 90vw;
+  padding-inline: 1.25em;
+  font-size: min(5.4vw, clamp(17px, 2.28vh, 25px));
   letter-spacing: .11em;
+}
+.menu .primary .arrow {
+  flex-shrink: 0;
 }
 #levels {
   display: grid;
