@@ -51,6 +51,10 @@ function shape(kind, variant) {
       b.tube(0, 0, side * 0.071, 0.029, 0.007, variant === 3 ? 0xbf3030 : 0xfff3d2)
       if (variant !== 3) b.tube(0, 0, side * 0.075, 0.011, 0.005, 0x211821)
     }
+  } else if (kind === 'ingot') {
+    b.box(0, 0, -0.013, 0.33, 0.43, 0.108, 0xd68724, 'gold')
+    b.box(0, 0, 0.054, 0.304, 0.406, 0.026, 0xffd463, 'gold')
+    b.box(0, 0, 0.068, 0.085, 0.085, 0.004, 0xac6515, 'gold', Math.PI / 4)
   } else if (kind === 'bill') {
     b.box(0, 0, 0, 0.33, 0.158, 0.011, variant ? 0xffeec6 : 0xd7e5a8)
     for (const side of [-1, 1]) {

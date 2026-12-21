@@ -6,6 +6,7 @@ import { loadModels, person } from '../src/assets.js'
 import { Ragdolls, initPhysics } from '../src/ragdolls.js'
 import { MAX_SHARDS } from '../src/glass.js'
 import { Game, STEP } from '../src/sim.js'
+import { bank } from '../src/bank.js'
 import { freight } from '../src/freight.js'
 
 before(async () => {
@@ -695,4 +696,21 @@ test('freight work lights ignore vaults and cover stops shots before the wall la
   assert.ok(work.broken)
   assert.equal(lamps.broken, 1)
   physics.dispose()
+})
+
+test('shooting a reserve cart scatters gold and bills without disturbing the other carts', (t) => {
+  t.mock.method(Math, 'random', () => 0.55)
+  const game = new Game(1929, 'Medium', bank)
+  const physics = new Ragdolls(new Scene(), game)
+  t.after(() => physics.dispose())
+  const { tabletop } = physics.loose
+  const bars = tabletop.filter((item) => item.kind === 'ingot')
+  const bills = tabletop.filter((item) => item.kind === 'bill')
+  const shot = { x: 18.8, y: 6.2, dir: Math.PI, speed: 30, age: 0, owner: game.player, impact: 1.45 }
+  game.shot(shot, 0.15)
+  assert.ok(bars.some((item) => item.rb.linvel().x < -1))
+  assert.ok(bills.some((item) => item.rb.linvel().y > 1))
+  assert.ok(bars.filter((item) => item.position.x > 20).every((item) => item.rb.isSleeping()))
+  for (let i = 0; i < 1 / STEP; i++) physics.tick(STEP)
+  assert.ok(bars.some((item) => item.position.y < 1))
 })

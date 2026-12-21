@@ -34,6 +34,7 @@ const types = {
     speed: 2.2,
     light: true,
   },
+  ingot: { shape: () => C.cuboid(0.165, 0.067, 0.215), mass: 2, radius: 0.25, lift: 1.55, speed: 1.8 },
   candle: { shape: () => C.cylinder(0.215, 0.103), mass: 0.35, radius: 0.21, lift: 2.8, speed: 2.6 },
   bottle: { shape: () => C.cylinder(0.204, 0.072), mass: 0.45, radius: 0.18, lift: 2.15, speed: 2.3 },
   chip: { shape: () => C.cylinder(0.026, 0.084), mass: 0.028, radius: 0.42, lift: 3.8, speed: 3.65 },
@@ -91,6 +92,26 @@ export class LooseProps {
     }
     for (const prop of game.solid) {
       const { kind, x, y: z, w } = prop
+      if (prop.teller || prop.cart) {
+        // Keep the notes on the staff side of the breakable window.
+        if (prop.gold) {
+          for (let tier = 0; tier < 3; tier++)
+            for (let i = 0; i < 4 - tier; i++)
+              for (const dz of [-0.235, 0.235])
+                add('ingot', x - 0.34 + (i - (3 - tier) / 2) * 0.36, 1.25 + tier * 0.14, z + dz)
+        }
+        const piles = prop.teller ? [-1.8, 0, 1.8] : prop.gold ? [0.74] : [-0.7, 0, 0.7]
+        for (const dx of piles)
+          for (let i = 0; i < 8; i++)
+            add(
+              'bill',
+              x + dx,
+              lowFurniture[kind] + 0.014 + i * 0.018,
+              z + (prop.teller ? -0.22 : 0) + (i - 4) * 0.04,
+              i * 0.085 - 0.27,
+            )
+        continue
+      }
       if (prop.plates) {
         const n = Math.max(2, Math.floor(w / 0.72))
         for (let i = 0; i < n; i++) {

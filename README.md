@@ -6,7 +6,7 @@ A first set of original game miniatures set in the fictional American port of Po
 
 ## Play Gilt & Lead
 
-[Play in your browser](https://gilt-and-lead.amcdrmtt.workers.dev/) or use the offline build below. **Start game** opens The Marlowe by default. **Choose level** jumps to any encounter from the main menu, pause menu or defeat screen. After a win, select **Next level** to continue or **Replay** to try again. [See the six levels and controls](LEVELS.md).
+[Play in your browser](https://gilt-and-lead.amcdrmtt.workers.dev/) or use the offline build below. **Start game** opens The Marlowe by default. **Choose level** jumps to any encounter from the main menu, pause menu or defeat screen. After a win, select **Next level** to continue or **Replay** to try again. [See the seven levels and controls](LEVELS.md).
 
 | Level | Objective | Controls |
 | --- | --- | --- |
@@ -16,10 +16,11 @@ A first set of original game miniatures set in the fictional American port of Po
 | The Getaway | Ram gold-striped rivals off the bridge and beat the clock | Steer with A/D or left stick, accelerate with W or RT, brake with S or LT. |
 | The Speakeasy | Raid the Bluebird and uncover the Don’s travel plans | On foot |
 | The Night Express | Clear six train cars and take down the Don | On foot |
+| Mercy Bank | Clear 26 guards across the bank and its gold reserve | On foot |
 
 ### City drive playtest
 
-Select **City drive** on the title screen to drive the Lark around Port Mercy. Start at The Marlowe, Freight Terminal or The Speakeasy. The Bluebird has a front door, a kitchen entrance and a back alley. Clearing the club reveals the Night Express. Your first two distinct wins also unlock the two bridge jobs. The map and progress stay in memory until you reload the page. All six standalone chapters are still available through **Choose level**.
+Select **City drive** on the title screen to drive the Lark around Port Mercy. Start at The Marlowe, Freight Terminal or The Speakeasy. The Bluebird has a front door, a kitchen entrance and a back alley. Clearing the club reveals the Night Express. A key in the Don’s coat leads to Mercy Bank. Your first two distinct wins also unlock the two bridge jobs. The map and progress stay in memory until you reload the page. All seven standalone chapters are still available through **Choose level**.
 
 Drive with W/S and steer with A/D. Hold M to pause and see the map, tap Tab to change the gold route, and press E at a marked entrance. [See gamepad controls and pursuit tips](LEVELS.md#city-drive).
 

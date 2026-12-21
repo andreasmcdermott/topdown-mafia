@@ -62,7 +62,10 @@ test('only distinct wins uncover new jobs, and recovery keeps the last stop and 
   assert.ok(!g.known.includes(jobs[5]))
   g.complete(jobs[4])
   assert.equal(g.target, jobs[5])
+  assert.ok(!g.known.includes(jobs[6]))
   g.complete(jobs[5])
+  assert.equal(g.target, jobs[6])
+  g.complete(jobs[6])
   assert.match(g.message, /Free drive/)
 })
 

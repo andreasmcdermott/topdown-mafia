@@ -7,6 +7,7 @@ import { Game, STEP, difficulties } from './sim.js'
 import { initPhysics } from './ragdolls.js'
 import { marlowe } from './level.js'
 import { speakeasy } from './speakeasy.js'
+import { bank } from './bank.js'
 import { express } from './express.js'
 import { freight } from './freight.js'
 import { Crossing, Escape, river, getaway } from './road.js'
@@ -25,7 +26,7 @@ const paths = import.meta.glob('../models/*.glb', {
 })
 const $ = (id) => document.getElementById(id)
 const cursor = menuCursor($('menu-cursor'), $('overlay'))
-const maps = [marlowe, river, freight, getaway, speakeasy, express]
+const maps = [marlowe, river, freight, getaway, speakeasy, express, bank]
 // Keep the city independent of the standalone chapters.
 let driveSession, cityJob
 const views = new Map()
@@ -172,6 +173,10 @@ function guide(map) {
         'Clear the Bluebird to claim the ledger.',
         'Shoot a chandelier to bring it down. Red barrels explode in chains. Look for a hidden door behind the bottles in High Rollers. Guests will run when the shooting starts.',
       ],
+      bank: [
+        'Clear Mercy Bank and the gold reserve.',
+        'Break the teller glass to fire across the counters, or flank through the offices. Walk up to the vault or shoot it open from cover. The doors stay open.',
+      ],
       express: [
         'Reach the Don and clear every car.',
         'Push east through the coaches. Cleared cars can fall away behind you, so take a loaded weapon before crossing the gangway. Watch for red barrels in Railway Post.',
@@ -302,7 +307,11 @@ function show(mode) {
       ],
     }[mode]
     $('headline').textContent = name
-    $('ledger').hidden = mode !== 'won' || game.map !== speakeasy
+    $('ledger').hidden = mode !== 'won' || ![speakeasy, express].includes(game.map)
+    if (!$('ledger').hidden)
+      $('ledger').textContent = game.map === express
+        ? 'A brass key in the Don’s coat bears the seal of Mercy Bank. His crew is moving the gold tonight.'
+        : 'Inside the Bluebird ledger, a ticket stub. The Don leaves Union Station at midnight on the Night Express.'
     $('results').hidden = inCity || !['pause', 'dead', 'won'].includes(mode)
     if (!$('results').hidden) {
       const count = game.enemies.filter((e) => !e.alive).length

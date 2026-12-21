@@ -44,6 +44,7 @@ test('drive to a job, win, follow leads, and leave the standalone chapters intac
     'Freight Terminal',
     'The Speakeasy',
     'The Night Express',
+    'Mercy Bank',
   ].entries()) {
     if (i) {
       // Skip travel between later stops and enter the newly selected job.
@@ -57,13 +58,13 @@ test('drive to a job, win, follow leads, and leave the standalone chapters intac
     await expect(primary).toHaveText('Return to city', { timeout: 10000 })
     await expect(page.locator('#chapter span')).toHaveText(name)
     await page.keyboard.press('Enter')
-    await expect(page.locator('#tally')).toHaveText(i + 1 + ' / 6 jobs')
+    await expect(page.locator('#tally')).toHaveText(i + 1 + ' / 7 jobs')
   }
   await page.keyboard.press('Backspace')
-  await expect(hint).toHaveText('Replay The Night Express')
+  await expect(hint).toHaveText('Replay Mercy Bank')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Choose level' }).click()
-  await expect(page.locator('#levels button')).toHaveCount(6)
+  await expect(page.locator('#levels button')).toHaveCount(7)
   expect(errors).toEqual([])
 })
 

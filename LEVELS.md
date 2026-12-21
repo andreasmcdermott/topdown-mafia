@@ -1,6 +1,6 @@
 # Port Mercy playtest
 
-Select **Choose level** from the main menu, pause menu or defeat screen to start any chapter immediately. After a win, **Next level** starts the next chapter in order and **Replay** restarts the one you just finished. After The Night Express, you can return to the main menu or replay the train raid. Returning to the title keeps the current chapter selected until the page reloads.
+Select **Choose level** from the main menu, pause menu or defeat screen to start any chapter immediately. After a win, **Next level** starts the next chapter in order and **Replay** restarts the one you just finished. After Mercy Bank, you can return to the main menu or replay the bank raid. Returning to the title keeps the current chapter selected until the page reloads.
 
 ## City drive
 
@@ -19,9 +19,9 @@ Choose **City drive** on the main menu. The hotel is straight ahead. For a diffe
 
 You can drive over curbs and cut corners on the sidewalk. The red dot marks a rival patrolling the west side. Outrun the striped car, shove it into a wall, or drive straight to your next job. There is no time limit on the city streets.
 
-The three markers around the Bluebird are different ways into the same job. **S** starts you in front of the band, **K** starts in the kitchen and **A** starts in the back alley. Restart keeps your entrance. Clearing the club through any door reveals the Night Express at Union Station.
+The three markers around the Bluebird are different ways into the same job. **S** starts you in front of the band, **K** starts in the kitchen and **A** starts in the back alley. Restart keeps your entrance. Clearing the club through any door reveals the Night Express at Union Station. Clear the train to reveal Mercy Bank on the west side of town.
 
-Choose **Return to city** after a win, from pause or after a defeat. Your first win reveals River Run. Clearing any other job reveals The Getaway. Checkmarks show jobs already cleared. Retries are immediate, and you can keep driving after all six wins. Reloading the page resets this playtest.
+Choose **Return to city** after a win, from pause or after a defeat. Your first win reveals River Run. Clearing any other job reveals The Getaway. Checkmarks show jobs already cleared. Retries are immediate, and you can keep driving after all seven wins. Reloading the page resets this playtest.
 
 ## 01 · The Marlowe
 
@@ -99,8 +99,18 @@ Fight east through six moving cars. The 19 enemies include the Don, who has a pr
 
 Break through the baggage stacks, use the sleeping compartments for cover and vault the dining tables. The windows shatter under fire. Look for a shipment of red drums among the mail and a playable piano in the club car.
 
+## 07 · Mercy Bank
+
+![Chandeliers and teller windows in the banking hall](previews/MercyBank.jpg)
+
+Clear 26 guards in nine rooms. The centre doors lead straight into the banking hall. Each teller window stops one shot. Fire again through the gap or dive across the counter. The chandeliers above the two side aisles can take out passing patrols.
+
+To get behind the tellers, take the west route through Records and the Counting Room, or head east through Private Clients and Safe Deposit. Watch the fuel drums in the Mail Room.
+
+The steel doors at the north end of the hall swing open slowly and stay open. Walk up to them or shoot from cover to draw out the guards. Try shooting across the short side of a bullion cart to knock gold bars off the edge.
+
 ## Layout and encounter data
 
-- `src/level.js` contains The Marlowe and the shared floor plan helpers. `src/freight.js`, `src/speakeasy.js` and `src/express.js` define rooms, portals, furniture, spawns and patrols. Each run gets fresh breakable objects.
+- `src/level.js` contains The Marlowe and the shared floor plan helpers. `src/freight.js`, `src/speakeasy.js`, `src/express.js` and `src/bank.js` define rooms, portals, furniture, spawns and patrols. Each run gets fresh breakable objects.
 - `src/road.js` defines the bridge lengths, gunmen, booths, bends, traffic, rival approaches and roadblock positions. The bridge scrolls past the Lark. Forward travel is along X and lateral motion is along Y. The two modes use different cameras and share the vehicle and bridge meshes in `src/bridge.js`.
-- `tests/levels.test.js` and `tests/express.test.js` play through the bridge, freight and train jobs with simulated controls. `tests/club.test.js` and `tests/hazards.test.js` cover the Bluebird entrances, patrols, breakable props, chain reactions and hidden passage. `tests/levels.spec.js` covers the selector, input, help, retries and switching between modes in Chrome.
+- `tests/levels.test.js`, `tests/express.test.js` and `tests/bank.test.js` play through the bridge, freight, train and bank jobs with simulated controls. `tests/club.test.js` and `tests/hazards.test.js` cover the Bluebird entrances, patrols, breakable props, chain reactions and hidden passage. `tests/levels.spec.js` covers the selector, input, help, retries and switching between modes in Chrome.

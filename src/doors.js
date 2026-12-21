@@ -3,11 +3,11 @@ import { gap, rect } from './level.js'
 const length = gap / 2
 export const thickness = 0.21
 
-export function doorway([x, y, axis], index, roomAt) {
+export function doorway([x, y, axis, type], index, roomAt) {
   const v = axis === 'v'
   const rooms = [-1, 1].map((side) => roomAt({ x: x + (v ? side : 0), y: y + (v ? 0 : side) }))
   const panels = [-1, 1].map((side) => ({ ...rect(x, y, length, thickness, 'door'), index, side }))
-  return { x, y, v, rooms, panels, direction: 1, open: 0, hold: 0, kicked: false }
+  return { x, y, v, vault: type === 'vault', rooms, panels, direction: 1, open: 0, hold: 0, kicked: false }
 }
 
 // Both leaves rotate away from the entrant. The mesh, ray tests and Rapier
@@ -34,6 +34,11 @@ function push(game, d, direction, shot) {
   if (!d.open && !d.hold) {
     d.direction = direction
     game.emit('door', d)
+    if (d.vault) {
+      // The heavy lock releases once. A slow swing gives the crew time to react.
+      game.emit('metal', d)
+      d.hold = Infinity
+    }
   }
   d.kicked ||= shot
   d.hold = Math.max(d.hold, shot ? 1.35 : 0.88)
@@ -66,7 +71,7 @@ export function swingDoors(game, dt) {
     // Reopen if a falling body reaches the threshold during the return swing.
     // Retry periodically so a body sliding clear releases the door.
     if (d.open && !d.hold && game.doorBlocked?.(d)) d.hold = 0.2
-    if (d.hold) d.open = Math.min(1, d.open + (d.kicked ? 7 : 4.7) * dt)
+    if (d.hold) d.open = Math.min(1, d.open + (d.vault ? 1.15 : d.kicked ? 7 : 4.7) * dt)
     else {
       d.kicked = false
       d.open = Math.max(0, d.open - 2.1 * dt)

@@ -1,3 +1,4 @@
+import { bankFloor, bankProp, vaultLeaf } from './bankView.js'
 import { barrel, mirror, chandeliers } from './breakables.js'
 import { train } from './train.js'
 import { clubFloor, clubProp, clubScene } from './club.js'
@@ -309,7 +310,10 @@ export function hotel(scene, game) {
   scene.background = new T.Color(0x100f16)
   const club = game.map.id === 'speakeasy'
   const freight = game.map.id === 'freight'
-  const ground = club ? clubFloor(game.map) : freight ? terminalFloor(game.map) : floor()
+  const bank = game.map.id === 'bank'
+  const makeFloor = bank ? bankFloor : club ? clubFloor : freight ? terminalFloor : floor
+  const specialProp = bank ? bankProp : club ? clubProp : freight ? industrialProp : null
+  const ground = makeFloor(game.map)
   scene.add(ground)
   const animate = club ? clubScene(scene, game) : ground.userData.update
   const lightFixtures = chandeliers(scene, game)
@@ -347,8 +351,7 @@ export function hotel(scene, game) {
     const movable = isFinite(r.hp)
     const structural = r.kind === 'column' || r.kind === 'wall'
     const bucket = movable ? builder() : structural ? masonry : b
-    const handled = club ? clubProp(bucket, r) : freight && industrialProp(bucket, r)
-    if (!handled) decorate(bucket, r)
+    if (!specialProp?.(bucket, r)) decorate(bucket, r)
     let shadowParent = scene
     if (movable) {
       const o = bucket.bake()
@@ -366,10 +369,13 @@ export function hotel(scene, game) {
     const pair = []
     for (const sign of [-1, 1]) {
       const kit = builder()
-      kit.box(0, 0, 0.62, gap * 0.5, 0.2, 1.24, freight ? 0x477071 : 0x8c4025)
-      kit.box(0, 0, 0.66, 0.87, 0.219, 0.884, freight ? 0x24353e : walnut)
-      kit.box(0, 0, 1.251, gap * 0.5, 0.218, 0.047, brass, 'gold')
-      kit.box(-sign * 0.5, 0, 0.92, 0.064, 0.282, 0.53, brass, 'gold')
+      if (d.vault) vaultLeaf(kit, sign)
+      else {
+        kit.box(0, 0, 0.62, gap * 0.5, 0.2, 1.24, freight ? 0x477071 : 0x8c4025)
+        kit.box(0, 0, 0.66, 0.87, 0.219, 0.884, freight ? 0x24353e : walnut)
+        kit.box(0, 0, 1.251, gap * 0.5, 0.218, 0.047, brass, 'gold')
+        kit.box(-sign * 0.5, 0, 0.92, 0.064, 0.282, 0.53, brass, 'gold')
+      }
       const o = kit.bake()
       pair.push(o)
       o.name = 'Door leaf'

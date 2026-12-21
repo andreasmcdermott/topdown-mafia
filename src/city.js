@@ -41,6 +41,7 @@ export const jobs = [
   { id: 'getaway', name: 'The Getaway', x: -43, y: 54, letter: 'G', wins: 2 },
   { id: 'speakeasy', name: 'The Speakeasy', x: 20, y: 69, letter: 'S', entrance: 'front' },
   { id: 'express', name: 'The Night Express', x: 60, y: -39, letter: 'N', requires: 'speakeasy' },
+  { id: 'bank', name: 'Mercy Bank', x: -65, y: 3, letter: 'B', requires: 'express' },
 ]
 // Side doors share the Bluebird's clear, but keep their own spawn and retry point.
 const stops = [
@@ -326,7 +327,7 @@ export class CityDrive {
     this.park()
     const spot = this.lastJob || { x: 2.8, y: 14 }
     Object.assign(this.player, car(spot.x, spot.y, -Math.PI / 2))
-    if (spot.id === 'freight') this.player.yaw = 0
+    if (spot.id === 'freight' || spot.id === 'bank') this.player.yaw = 0
     if (spot.id === 'river' || spot.id === 'express' || spot.entrance === 'front') this.player.yaw = Math.PI
     this.notify('Car recovered')
   }
