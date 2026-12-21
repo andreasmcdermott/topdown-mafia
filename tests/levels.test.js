@@ -476,3 +476,22 @@ test('guards can turn down a wall on either side of open doors without circling 
     }
   }
 })
+
+test('only one of the two bat guards follows a silent retreat out of the lockers', () => {
+  const g = new Game(1929, 'Medium', freight)
+  const room = freight.roomAt({ x: 12, y: 19 })
+  g.enemies = g.enemies.filter((e) => freight.roomAt(e) === room)
+  g.actors = [g.player, ...g.enemies]
+  assert.equal(g.enemies.length, 2)
+  assert.ok(g.enemies.every((e) => e.gun === 'Bat'))
+  // Give both guards a clear view of the same retreat, with no gunshot to investigate.
+  Object.assign(g.player, { x: 10, y: 19.5 })
+  Object.assign(g.enemies[0], { x: 13, y: 19.2, yaw: Math.PI })
+  Object.assign(g.enemies[1], { x: 14, y: 19.9, yaw: Math.PI })
+  g.tick({ x: -1 })
+  assert.ok(g.enemies.every((e) => e.seen))
+  for (let i = 0; i < 1.6 / STEP; i++) g.tick({ x: -1 })
+  assert.ok(g.player.alive)
+  assert.equal(g.enemies.filter((e) => e.x < 9).length, 1)
+  assert.ok(g.enemies.find((e) => e.x > 9).x > 11)
+})

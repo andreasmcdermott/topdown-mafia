@@ -1191,11 +1191,13 @@ test('a guard steps around a teammate before opening fire', () => {
   assert.ok(e.ammo < 40 && ally.alive)
 })
 
-test('a sentry can investigate across the ballroom door and get back around its open leaf', () => {
+test('a pursuer can investigate across the ballroom door and get back around its open leaf', () => {
   const g = new Game(),
     e = g.enemies[11]
   isolate(g, e)
   const d = g.doors[8]
+  // Use the same fixed post to test the return route for an aggressive guard.
+  e.role = 'pursuer'
   d.direction = -1
   d.open = d.hold = 1
   g.updateDoors(0)
@@ -1313,4 +1315,62 @@ test('guards can step clear of an open leaf while it still blocks shots and play
   e.repath = 0
   for (let i = 0; i < 60; i++) g.navigate(e, { x: 6, y: 9 }, STEP, 2.64)
   assert.ok(e.y > 10.4, 'closed panels still block guards')
+})
+
+test('a retreat from the ballroom draws one pursuer and leaves the others watching the entrance', () => {
+  const g = new Game(1929, 'Medium')
+  const door = g.doors[8]
+  const ballroom = door.rooms[1]
+  g.enemies = g.enemies.filter((e) => roomAt(e) === ballroom)
+  g.actors = [g.player, ...g.enemies]
+  put(g.player, 10.5, -6.5)
+  // Keep Rook alive long enough to see what happens after the first guard falls.
+  g.shot = () => false
+  let crossed = 0
+  for (let i = 0; i < 6 / STEP; i++) {
+    if (i === 60 || i === 142 || i === 202) g.sound(g.player, g.player)
+    g.tick(i < 68 ? { x: 1 } : i < 148 ? { x: -1 } : i < 205 ? { y: 1 } : {})
+    if (i === 67) assert.equal(roomAt(g.player), ballroom)
+    for (const e of g.enemies) {
+      if (!e.alive || roomAt(e) === ballroom) continue
+      assert.equal(e.role, 'pursuer')
+      crossed++
+      g.kill(e, 0)
+    }
+  }
+  assert.equal(crossed, 1)
+  const defenders = g.enemies.filter((e) => e.alive)
+  assert.equal(defenders.length, 3)
+  for (const e of defenders) {
+    assert.equal(e.state, 'defend')
+    assert.equal(e.entrance, door)
+    assert.ok(dist(e, door) > 2)
+    assert.ok(Math.cos(e.yaw - Math.atan2(door.y - e.y, door.x - e.x)) > 0.99)
+  }
+  advance(g, 6)
+  assert.ok(defenders.every((e) => e.state === 'patrol'))
+})
+
+test('Nell hides behind ballroom cover, peeks out and fires only when she can see Rook again', () => {
+  const g = new Game()
+  const e = g.enemies[11]
+  isolate(g, e)
+  const door = g.doors[8]
+  Object.assign(door, { direction: -1, open: 1, hold: 1 })
+  g.updateDoors(0)
+  g.sound({ x: 10, y: -6.5 }, g.player)
+  advance(g, 1.4)
+  const tall = g.solid.filter((b) => b.tall)
+  assert.equal(e.role, 'ambush')
+  assert.ok(!g.clear(e, door, false, tall))
+  // More gunfire should keep her alert without resetting the peek timer.
+  g.sound(door, g.player)
+  advance(g, 1.4)
+  assert.ok(g.clear(e, door, false, tall))
+  assert.equal(e.ammo, 2)
+  assert.equal(e.aim, 0)
+  put(g.player, 13.7, -5.8)
+  advance(g, 0.55)
+  assert.ok(e.seen)
+  assert.equal(e.ammo, 1)
 })

@@ -1,5 +1,5 @@
 import { clipChains, detonate, updateHazards } from './hazards.js'
-import { lowFurniture, combatHeight, marlowe } from './level.js'
+import { lowFurniture, combatHeight, gap, marlowe } from './level.js'
 import { doorway, leafCorner, passable, shootDoor, swingDoors } from './doors.js'
 
 export const weapons = {
@@ -274,6 +274,22 @@ export class Run {
   }
 }
 
+// Pick once at spawn. Killing the runner must not turn the next guard into
+// another runner. Bats lead, followed by patrols with shorter-range weapons.
+function assignRoles(enemies, map) {
+  const priority = ['Bat', 'Duet', 'Revolver', 'Orchestra']
+  const runners = new Map()
+  for (const e of enemies) {
+    e.home = map.roomAt(e)
+    const closeRange = e.gun === 'Duet' || e.gun === 'Bat'
+    e.role = closeRange || (e.gun === 'Revolver' && e.path.length > 1) ? 'ambush' : 'sentry'
+    if (e.path.length === 1 && e.gun !== 'Bat') continue
+    const runner = runners.get(e.home)
+    if (!runner || priority.indexOf(e.gun) < priority.indexOf(runner.gun)) runners.set(e.home, e)
+  }
+  for (const e of runners.values()) e.role = 'pursuer'
+}
+
 export class Game extends Run {
   constructor(seed = 1929, difficulty = 'Hard', map = marlowe, entrance = 'front') {
     super(difficulty)
@@ -310,9 +326,12 @@ export class Game extends Run {
         repath: 0,
         scanDir: 0,
         flank: i % 2 ? 1 : -1,
+        entrance: null,
+        peek: 0,
         refuge: null,
       }
     })
+    assignRoles(this.enemies, map)
     this.actors = [this.player, ...this.enemies]
     const props = furniture()
     this.solid = [...walls(), ...props.filter((r) => r.kind !== 'chandelier')]
@@ -456,6 +475,13 @@ export class Game extends Run {
     return result
   }
   investigate(e, p) {
+    const entrance = this.threatDoor(e, p)
+    if (entrance && e.state === 'defend' && e.entrance === entrance) {
+      e.search = 5
+      return
+    }
+    e.entrance = entrance
+    e.refuge = null
     e.goal = copy(p)
     e.state = 'investigate'
     e.search = 0
@@ -478,7 +504,7 @@ export class Game extends Run {
     for (const e of this.enemies) {
       if (!e.alive || e.stun > 0 || e === source || e.seen || roomAt(e) !== room) continue
       // Don't interrupt a reload, swing or pursuit to follow a teammate's shot.
-      if (teammate && (e.reload || e.swing || e.state === 'investigate')) continue
+      if (teammate && (e.reload || e.swing || e.state === 'investigate' || e.state === 'defend')) continue
       if (e.state === 'patrol') this.emit('heard', e)
       if (!teammate) {
         this.investigate(e, pos)
@@ -501,18 +527,81 @@ export class Game extends Run {
       this.clear(e, p)
     )
   }
+  // Use only a sound or a last sighting. Remember the doorway even if
+  // the player disappeared behind its frame just before crossing it.
+  threatDoor(e, point) {
+    if (e.role === 'pursuer') return null
+    const room = this.map.roomAt(point)
+    let nearest = null
+    let range = room === e.home ? 1.8 : Infinity
+    for (const d of this.doors) {
+      if (!d.rooms.includes(e.home)) continue
+      // A sight line can span several open doors. Watch the first one.
+      const opening = { x: d.x, y: d.y, w: d.v ? 0 : gap, h: d.v ? gap : 0 }
+      if (room !== e.home && hitBox(e, point, opening) <= 1) return d
+      if (!d.rooms.includes(room)) continue
+      const distance = dist(point, d)
+      if (distance >= range) continue
+      nearest = d
+      range = distance
+    }
+    return nearest
+  }
+  // Look for a short, clear step to a firing angle on the entrance.
+  // Ignore the leaves themselves so the guard can watch a shut door.
+  firingPosition(e) {
+    const door = e.entrance
+    let best = null
+    let travel = 4.5
+    for (const p of [e, ...this.nodes]) {
+      const distance = dist(e, p)
+      if (distance >= travel || this.map.roomAt(p) !== e.home || dist(p, door) < 2.4) continue
+      if (this.solid.some((b) => b.tall && hitBox(p, door, b) <= 1)) continue
+      if (this.enemies.some((a) => a !== e && a.alive && dist(a.refuge || a, p) < 1.1)) continue
+      if (!this.clear(e, p, true, this.blocks)) continue
+      if (p === e) return null
+      best = p
+      travel = distance
+    }
+    return best
+  }
+  defend(e, dt) {
+    if (e.state !== 'defend') {
+      e.state = 'defend'
+      e.search = 5
+      e.goal = copy(e.entrance)
+      e.refuge = e.role === 'ambush' ? this.findCover(e, 3.6) : null
+      e.peek = e.refuge ? 1.6 : 0
+      if (!e.refuge) e.refuge = this.firingPosition(e)
+    }
+    if (e.peek > 0) {
+      e.peek = Math.max(0, e.peek - dt)
+      if (!e.peek) {
+        e.refuge = this.firingPosition(e)
+        e.repath = 0
+      }
+    }
+    e.speed = 0
+    if (e.refuge && dist(e, e.refuge) > 0.08) this.navigate(e, e.refuge, dt, 2.8, true)
+    e.yaw += clamp(wrap(angle(e, e.entrance) - e.yaw), -5 * dt, 5 * dt)
+    e.search -= dt
+    if (e.search <= 0) {
+      e.state = 'patrol'
+      e.refuge = e.entrance = e.goal = null
+      e.repath = 0
+    }
+  }
   // Try short runs into the shadow of solid cover, preferring a direct
   // sprint. Check the whole route so a desk or a closed door can't trap us.
-  findCover(e) {
+  findCover(e, budget = Math.min(5, (e.reload - 0.35) * 3.5)) {
     const { roomAt } = this.map
     const room = roomAt(e)
-    const budget = Math.min(5, (e.reload - 0.35) * 3.5)
     const candidates = []
     for (let r = 0.6; r <= budget; r += 0.45) {
       for (let i = 0; i < 24; i++) {
         const a = (i * Math.PI) / 12
         const p = { x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r }
-        if (roomAt(p) !== room || dist(p, e.goal) < 1.6) continue
+        if (roomAt(p) !== room || dist(p, e.goal) < (e.state === 'defend' ? 2.4 : 1.6)) continue
         if (!this.solid.some((b) => b.tall && hitBox(e.goal, p, b, -0.12) <= 1)) continue
         if (this.blocks.some((b) => hitBox(p, p, b, radius + 0.04) <= 1)) continue
         if (this.enemies.some((other) => other !== e && other.alive && dist(other.refuge || other, p) < 0.85))
@@ -542,6 +631,7 @@ export class Game extends Run {
       const dx = Math.cos(heading),
         dy = Math.sin(heading)
       const next = { x: e.x + dx * 0.22, y: e.y + dy * 0.22 }
+      if (e.role !== 'pursuer' && this.map.roomAt(next) !== e.home) continue
       if (this.guardBlocks.some((b) => hitBox(e, next, b, radius - 0.001) <= 1) || !this.clear(next, e.goal))
         continue
       if (this.enemies.some((a) => a !== e && a.alive && dist(a, next) < 0.8 && dist(a, next) < dist(a, e)))
@@ -619,18 +709,22 @@ export class Game extends Run {
       }
       e.seen = true
       e.state = 'attack'
+      e.refuge = e.entrance = null
       e.goal = copy(p)
       const target = angle(e, p)
       e.yaw += clamp(wrap(target - e.yaw), -5 * dt, 5 * dt)
       e.speed = 0
+      const outside = e.role !== 'pursuer' && this.map.roomAt(p) !== e.home
       if (!e.gun) {
-        if (dist(e, p) > 0.76) this.navigate(e, p, dt, 2.2, true)
-        else if (!p.evading) this.kill(p, e.yaw)
+        if (dist(e, p) > 0.76) {
+          if (!outside) this.navigate(e, p, dt, 2.2, true)
+        } else if (!p.evading) this.kill(p, e.yaw)
         return
       }
       if (e.gun === 'Bat') {
-        if (dist(e, p) > 1.3 || !this.clear(e, p, true)) this.navigate(e, p, dt, 3.85, true)
-        else if (Math.abs(wrap(target - e.yaw)) < 0.26) this.fire(e, e.yaw)
+        if (dist(e, p) > 1.3 || !this.clear(e, p, true)) {
+          if (!outside) this.navigate(e, p, dt, 3.85, true)
+        } else if (Math.abs(wrap(target - e.yaw)) < 0.26) this.fire(e, e.yaw)
         return
       }
       e.repath = 0
@@ -641,7 +735,7 @@ export class Game extends Run {
         e.aim = e.burst = 0
         return this.reposition(e, dt, true)
       }
-      if (!e.burst && e.aim < 0.71) this.reposition(e, dt)
+      if (!outside && !e.burst && e.aim < 0.71) this.reposition(e, dt)
       if (e.burst) {
         // Sweep across the room with a lagging centre so a dodge can beat the stream.
         e.tracking += clamp(wrap(target - e.tracking), -0.92 * dt, 0.92 * dt)
@@ -661,6 +755,7 @@ export class Game extends Run {
       e.seen = false
       this.investigate(e, e.goal)
     }
+    if (e.state === 'defend' || (e.state === 'investigate' && e.entrance)) return this.defend(e, dt)
     if (e.state === 'watch' || e.state === 'search') {
       e.search -= dt
       e.speed = 0

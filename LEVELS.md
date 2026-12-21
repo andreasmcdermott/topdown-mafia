@@ -27,7 +27,7 @@ Choose **Return to city** after a win, from pause or after a defeat. Your first 
 
 [Watch the lounge doors swing open and Nell take cover during a reload](previews/Doors.mp4)
 
-Walk into the doors or shoot them open. Shooting the wood alerts the other side. An open doorway lets nearby rooms hear gunfire, but the sound stops after one room. Guards investigate noises and search your last known position before returning to their posts. The second clip stages Nell in the lobby to show how she uses a pillar while reloading.
+Walk into the doors or shoot them open. Shooting the wood alerts the other side. An open doorway lets nearby rooms hear gunfire, but the sound stops after one room. One guard per room can pursue you through a doorway. Sentries cover the entrance and ambushers duck behind nearby cover before peeking out. The second clip stages Nell in the lobby to show how she uses a pillar while reloading.
 
 Clear 24 guards in 13 rooms. Start with Pearl & Onyx in the lobby. Go north to the lounge or east into the billiard hall. Try the two routes on the same difficulty to compare the pressure on ammunition and bullet time.
 

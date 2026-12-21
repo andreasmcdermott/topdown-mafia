@@ -101,7 +101,10 @@ test('clear the Bluebird from the front via the supper room, gallery and service
     [51, 5],
     [46.6, 5],
     [46.6, 2.4],
-    [37, 2.3],
+    // Sweep behind the stills for guards who held the distillery.
+    [36, 2.3],
+    [36, 5.6],
+    [36, 7.35],
   ]
 
   const g = new Game(1929, 'Medium', speakeasy)
@@ -116,7 +119,7 @@ test('clear the Bluebird from the front via the supper room, gallery and service
       continue
     }
     const target = g.enemies
-      .filter((e) => e.alive && g.clear(p, e) && dist(p, e) < 10)
+      .filter((e) => e.alive && g.clear(p, e) && dist(p, e) < 11)
       .sort((a, b) => dist(p, a) - dist(p, b))[0]
     g.tick({
       x: (x - p.x) / (len || 1),
