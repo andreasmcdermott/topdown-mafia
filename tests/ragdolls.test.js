@@ -204,8 +204,10 @@ test('a moving body can land across a table, and its landing sound plays once', 
   physics.dispose()
 })
 
-test('all 24 guards can fall, settle and be removed together', () => {
+test('all 24 guards can fall, settle and be removed together', (t) => {
   const { physics, game, fall, scene } = fixture()
+  // Use varied, repeatable spins for the fixed settling deadline.
+  t.mock.method(Math, 'random', () => game.random())
   for (const e of game.enemies) fall(e.id, e.x, e.y, e.id * 1.86, e.id % 2 === 0)
   let sounds = 0
   for (let i = 0; i < 220; i++) physics.tick(2 * STEP, () => sounds++)
@@ -221,10 +223,11 @@ test('all 24 guards can fall, settle and be removed together', () => {
   assert.equal(scene.children.filter((o) => o.name === 'LooseHat').length, 0)
 })
 
-test('knockback follows the fired weapon even if the player swaps before impact', () => {
+test('knockback follows the fired weapon even if the player swaps before impact', (t) => {
+  t.mock.method(Math, 'random', () => 0.5)
   const distances = [],
     heights = []
-  for (const gun of ['Twins', 'Orchestra', 'Duet']) {
+  for (const gun of ['Twins', 'Orchestra', 'Revolver', 'Duet']) {
     const { scene, game, physics } = fixture()
     const target = game.enemies[0]
     Object.assign(game.player, { x: 6.5, y: 18, gun })
@@ -240,15 +243,16 @@ test('knockback follows the fired weapon even if the player swaps before impact'
     const body = physics.add(rig, target, hits[0], false)
     for (let i = 0; i < 18; i++) physics.tick(STEP)
     heights.push(body.chest.translation().y)
-    for (let i = 0; i < 48; i++) physics.tick(STEP)
+    // Include the landing and slide when measuring the throw.
+    for (let i = 18; i < 2 / STEP; i++) physics.tick(STEP)
     distances.push(16 - body.chest.translation().z)
     physics.dispose()
   }
-  assert.ok(
-    distances[0] < distances[1] && distances[1] < distances[2] && distances[2] < 3.4,
-    distances.join(','),
-  )
-  assert.ok(heights[2] > heights[1] && heights[1] > heights[0], heights.join(','))
+  const [pistols, tommy, revolver, shotgun] = distances
+  assert.ok(pistols < tommy && tommy < revolver && revolver < shotgun, distances.join(','))
+  assert.ok(revolver > 1.9 * pistols, distances.join(','))
+  assert.ok(Math.abs(shotgun - 3) < 0.15, distances.join(','))
+  assert.ok(heights.every((height, i) => !i || height > heights[i - 1]), heights.join(','))
 })
 
 test('a shot across the empty lobby scatters papers without waking props in other rooms', () => {

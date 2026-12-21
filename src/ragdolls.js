@@ -96,7 +96,8 @@ function collapse(world, scene, rig, hit, looseHat) {
   const momentum = new V(hit.vx, 0, hit.vy).multiplyScalar(0.73).clampLength(0, 4.4)
   // Apply one bounded push to the whole pose. Per-limb velocity still controls the tumble.
   const extra = Math.max(0, Math.min(1.4, (hit.impact ?? 1) - 1))
-  momentum.addScaledVector(forward, 2.15 * extra).clampLength(0, 5.3)
+  // A weapon can tune horizontal speed (m/s) independently of lift and spin.
+  momentum.addScaledVector(forward, hit.push ?? 2.15 * extra).clampLength(0, 5.3)
   const spin = (hit.id % 2 ? 1 : -1) * (0.6 + Math.random())
   const lateral = new V(1, 0, 0).applyQuaternion(rotation(bones.Hips))
   const C = R.ColliderDesc

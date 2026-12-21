@@ -22,8 +22,18 @@ export const weapons = {
     count: 7,
     spread: 0.21,
     impact: 2.4,
+    enemyPush: 3.25,
   },
-  Revolver: { name: 'Revolver', capacity: 6, reload: 2.1, interval: 0.36, speed: 36, count: 1, impact: 1.65 },
+  Revolver: {
+    name: 'Revolver',
+    capacity: 6,
+    reload: 2.1,
+    interval: 0.36,
+    speed: 36,
+    count: 1,
+    impact: 1.65,
+    enemyPush: 2.5,
+  },
   Bat: { name: 'Baseball bat', capacity: null, interval: 0.54, reach: 1.55, halfArc: 0.92, impact: 1.75 },
 }
 const loadouts = { Bruno: 'Orchestra', Nell: 'Duet', Vince: 'Revolver', Slug: 'Bat' }
@@ -868,6 +878,7 @@ export class Game extends Run {
         id: ++this.seq,
         volley,
         impact: gun.impact,
+        enemyPush: gun.enemyPush,
         x: origin.x,
         y: origin.y,
         height: origin.height,
@@ -902,12 +913,12 @@ export class Game extends Run {
     }
     if (swing.time >= batRecovery) a.swing = null
   }
-  kill(a, dir, impact = 1) {
+  kill(a, dir, impact = 1, push) {
     if (!a.alive) return
     a.alive = false
     a.speed = 0
     a.aim = 0
-    this.emit('blood', a, { id: a.id, dir, impact, vx: a.vx, vy: a.vy })
+    this.emit('blood', a, { id: a.id, dir, impact, push, vx: a.vx, vy: a.vy })
     if (!a.id) {
       this.status = 'dead'
       return
@@ -1093,7 +1104,7 @@ export class Game extends Run {
       if (--hit.hp === 0) this.destroy(hit, s)
     } else {
       this.credit(s)
-      this.kill(hit, s.dir, s.impact)
+      this.kill(hit, s.dir, s.impact, hit.id ? s.enemyPush : undefined)
     }
   }
   movePlayer(input, dt) {
