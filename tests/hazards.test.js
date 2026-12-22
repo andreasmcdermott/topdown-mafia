@@ -3,12 +3,47 @@ import test from 'node:test'
 import { Scene } from 'three'
 import { Game, STEP } from '../src/sim.js'
 import { floorPlan, rect } from '../src/level.js'
+import { bank } from '../src/bank.js'
 import { speakeasy } from '../src/speakeasy.js'
 import { Ragdolls, initPhysics } from '../src/ragdolls.js'
 
 function runShots(g, seconds) {
   for (let i = 0; i < seconds / STEP; i++) g.advanceShots(STEP)
 }
+
+test('firing under a chandelier spares it but can drop the next one', () => {
+  const g = new Game(1929, 'Medium', speakeasy)
+  const [near, far] = g.overhead
+  Object.assign(g.player, { x: near.x, y: near.y })
+  g.fire(g.player, 0, far)
+  runShots(g, 0.8)
+  assert.equal(near.hp, 1)
+  assert.equal(far.hp, 0)
+  assert.ok(g.player.alive)
+})
+
+test('all pellets clear the chandelier above the shooter even as they move away', () => {
+  const g = new Game(1929, 'Medium', bank)
+  const light = g.overhead[0]
+  Object.assign(g.player, { x: light.x, y: light.y + 1, gun: 'Duet', ammo: 2 })
+  g.fire(g.player, -Math.PI / 2)
+  g.player.y += 0.5
+  runShots(g, 0.2)
+  assert.equal(light.hp, 1)
+})
+
+test('a guard can still drop a chandelier on the player with a near miss', () => {
+  const g = new Game(1929, 'Medium', bank)
+  const light = g.overhead[0]
+  Object.assign(g.player, { x: light.x, y: light.y + 0.7 })
+  const guard = g.enemies[0]
+  Object.assign(guard, { x: light.x - 3, y: light.y, gun: 'Orchestra', ammo: 40 })
+  g.fire(guard, 0)
+  runShots(g, 0.3)
+  assert.ok(light.fall > 0 && g.player.alive)
+  runShots(g, 0.5)
+  assert.equal(g.status, 'dead')
+})
 
 test('a shot through a chandelier drops it after a beat and the band stops', () => {
   const g = new Game(1929, 'Medium', speakeasy)

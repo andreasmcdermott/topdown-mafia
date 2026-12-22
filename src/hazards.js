@@ -1,6 +1,7 @@
 import { dist, hitBox } from './sim.js'
 
 const fallTime = 0.42
+const chandelierRadius = 1.35
 const radius = 3.25
 
 // Chandeliers hang clear of bodies and sight lines. A shot through the chain
@@ -8,6 +9,8 @@ const radius = 3.25
 export function clipChains(game, from, shot) {
   for (const lamp of game.overhead) {
     if (!lamp.hp || hitBox(from, shot, lamp.target ?? lamp) > 1) continue
+    // Shots fired inside the drop zone pass underneath, even if the shooter moves.
+    if (shot.volley?.origin && dist(shot.volley.origin, lamp) <= chandelierRadius) continue
     lamp.hp = 0
     lamp.fall = fallTime
     lamp.shot = shot
@@ -59,7 +62,7 @@ export function updateHazards(game, dt) {
     lamp.drop = 2.18 * (1 - lamp.fall / fallTime) ** 2
     if (lamp.fall) continue
     game.emit('shatter', lamp, { height: 0.45, dir: lamp.shot.dir, pane: true, chandelier: true })
-    blast(game, lamp, lamp.shot, 1.35)
+    blast(game, lamp, lamp.shot, chandelierRadius)
   }
   for (const barrel of game.fuses) {
     barrel.fuse -= dt

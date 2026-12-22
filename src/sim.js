@@ -871,7 +871,7 @@ export class Game extends Run {
     this.emit('fire', origin, { id: a.id, gun: a.gun, yaw, height: origin.height, side: a.side })
     this.sound(a, a, yaw)
     // All pellets share one trigger pull even if they hit different guards on different ticks.
-    const volley = { hit: false }
+    const volley = { hit: false, origin: copy(a) }
     for (let i = 0; i < gun.count; i++) {
       const dir = gun.count === 1 ? yaw : yaw + (i / (gun.count - 1) - 0.5) * gun.spread
       const shot = {
