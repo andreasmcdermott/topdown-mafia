@@ -190,6 +190,10 @@ export function sound(type, slow = false, pan = 0, vol = 1, event) {
     src.stop(now + dur + 0.01)
   }
   if (type === 'explosion') {
+    if (sample('explosion', 1, rate, pan, vol * 1.5)) {
+      layer(152, 28, 0.87, 0.78, 'triangle')
+      return
+    }
     sample('Duet',3,rate*0.57,pan,vol*1.7)
     layer(152,28,0.87,1.9,'triangle')
     layer(7200,58,1.18,1.8,'noise')
