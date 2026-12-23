@@ -188,7 +188,7 @@ function guide(map) {
   }
   tip.textContent =
     map === city
-      ? 'Follow the gold route or drive to any marked job. The Speakeasy has three entrances (S, K, A). Wins reveal new leads. Ram the striped car into a wall or outrun it. Reloading the page resets progress.'
+      ? 'Drive to any marked job. Thin lanes are shortcuts. Cross either bridge to reach the east bank and watch for the streetcar. Outrun the striped car or ram it into a wall. Reloading resets progress.'
       : drive
         ? 'Ram gold-striped cars before the red bar fills. Their Tommy guns can wreck the Lark. Avoid green traffic and beat the clock.'
         : 'Duck when the ring turns red. Three marks mean a Tommy-gun burst. Traffic blocks shots. Reload while ducking or let both pistols reload automatically when empty.'

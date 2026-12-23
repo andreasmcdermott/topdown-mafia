@@ -18,7 +18,11 @@ A first set of original game miniatures set in the fictional American port of Po
 | The Night Express | Clear six train cars and take down the Don | On foot |
 | Mercy Bank | Clear 26 guards across the bank and its gold reserve | On foot |
 
-### City drive playtest
+### Port Mercy 2.0 · City drive playtest
+
+[City map](previews/PortMercy.jpg) · [Foundry Bridge at sunset](previews/FoundryBridge.jpg) · [Campaign roadmap](ROADMAP.md)
+
+Explore 24 blocks across two riverbanks. Follow the minimap over Union Bridge to the station, take Foundry Bridge to the factories, or slip down a narrow alley. Traffic crosses the river, tugs pass under the bridges and a streetcar runs along the eastern tracks. Each of your first three distinct wins shifts the light from afternoon through sunset and dusk to night.
 
 Select **City drive** on the title screen to drive the Lark around Port Mercy. Start at The Marlowe, Freight Terminal or The Speakeasy. The Bluebird has a front door, a kitchen entrance and a back alley. Clearing the club reveals the Night Express. A key in the Don’s coat leads to Mercy Bank. Your first two distinct wins also unlock the two bridge jobs. The map and progress stay in memory until you reload the page. All seven standalone chapters are still available through **Choose level**.
 

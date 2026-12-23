@@ -1,19 +1,21 @@
 import * as T from 'three'
 import { builder, canvasMap, plane, halo, sun } from './geometry.js'
-import { avenues, streets, blocks, fixtures } from './city.js'
+import { avenues, streets, banks, blocks, fixtures, railX } from './city.js'
+import { waterfront } from './cityRiver.js'
+import { landmarks, foundry, rowHouses, streetcar } from './cityLandmarks.js'
 
 const iron = 0x242633,
   brass = 0xc9954d
-function pavement() {
-  const tex = canvasMap(3520, 3200, (ctx, w, h) => {
+function pavement([lo, hi]) {
+  const tex = canvasMap((hi - lo) * 16, 156 * 16, (ctx, w, h) => {
     ctx.fillStyle = '#353c4a'
     ctx.fillRect(0, 0, w, h)
-    for (let i = 0; i < 90000; i++) {
+    for (let i = 0; i < (hi - lo) * 310; i++) {
       ctx.fillStyle = i % 2 ? '#0c0c1b44' : '#a6b0ab20'
       ctx.fillRect(Math.random() * w, Math.random() * h, Math.random() * 9, 2)
     }
-    ctx.translate(w / 2, h / 2)
-    ctx.scale(20, 20)
+    ctx.translate(-lo * 16, h / 2)
+    ctx.scale(16, 16)
     function lane(length) {
       ctx.fillStyle = '#181c2b48'
       for (const z of [-3.6, -2, 2, 3.6]) ctx.fillRect(-length / 2, z - 0.25, length, 0.5)
@@ -33,6 +35,7 @@ function pavement() {
     }
     for (const x of avenues)
       for (const y of streets) {
+        if (x < lo || x > hi) continue
         ctx.save()
         ctx.translate(x, y)
         ctx.fillStyle = '#1c2533'
@@ -43,7 +46,7 @@ function pavement() {
           ctx.fillStyle = '#4b515b'
           ctx.fillRect(1.71, -1.8 + k * 0.12, 0.58, 0.05)
         }
-        if (x < 80) {
+        if (x < hi - 6) {
           ctx.save()
           ctx.translate(20, 0)
           lane(28)
@@ -56,8 +59,21 @@ function pavement() {
         }
         ctx.restore()
       }
+    // Freight rails and timber ties across the depot district.
+    if (lo > 0) {
+      for (let y = -78; y < 78; y += 0.8) {
+        ctx.fillStyle = '#1c18263d'
+        ctx.fillRect(railX - 1.25, y, 2.5, 0.24)
+      }
+      for (const x of [railX - 0.78, railX + 0.78]) {
+        ctx.fillStyle = '#111525'
+        ctx.fillRect(x - 0.16, -78, 0.32, 156)
+        ctx.fillStyle = '#939495'
+        ctx.fillRect(x - 0.06, -78, 0.12, 156)
+      }
+    }
   })
-  const street = plane(tex, 176, 160, 0, 0, 0)
+  const street = plane(tex, hi - lo, 156, (hi + lo) / 2, 0, 0)
   street.material.transparent = false
   street.material.depthWrite = true
   return street
@@ -239,24 +255,16 @@ function yard(b, g, quay) {
   )
 }
 
-const signs = [
-  'RIVER LINE',
-  '',
-  'MERCY BANK',
-  '',
-  'ARCADE',
-  'PALACE',
-  'SAVOY',
-  'HARBOR',
-  'BELL & CO',
-  'MARLOWE',
-  '',
-  'BLUEBIRD',
-  'UNION STATION',
-  'BONDED',
-  '',
-  'WAREHOUSE',
-]
+const signs = {
+  0: 'RIVER LINE',
+  3: 'CITY HALL',
+  7: 'HARBOR',
+  8: 'BELL & CO',
+  12: 'PORT AUTHORITY',
+  13: 'BONDED',
+  17: 'RAIL MAIL',
+  20: 'NORTH DEPOT',
+}
 function blockScene(block) {
   const { x, y, id } = block
   const g = new T.Group(),
@@ -286,11 +294,24 @@ function blockScene(block) {
     b.box(side * fixtures.binX, 2.2, 0.94, 0.8, 1.26, 0.11, 0x384853)
   }
   if (id === 9) marquee(b, g)
-  if (id === 14 || id === 3) yard(b, g, id === 14)
+  if (landmarks[id]) landmarks[id](b, g)
+  else if (id === 14 || id === 23) yard(b, g, id === 14)
+  else if (block.alley) {
+    b.box(0, 0, 0.177, 4.7, 23.4, 0.02, 0x4b4651)
+    for (let i = -9; i <= 9; i++) b.box(0, i * 1.22, 0.19, 4.6, 0.05, 0.01, 0x343641)
+    for (const side of [-1, 1]) {
+      building(b, side * 6.55, 0, 8.4, 17.8, 5.3 + side * 0.72, id + side)
+      for (const y of [-8.4, 8.4]) {
+        b.box(side * 2.4, y, 2.6, 0.36, 0.65, 0.19, 0xffc986, 'glow')
+        halo(g, side * 2.1, y, 0.25, 5, 6, 0xf99846, 0.83)
+      }
+    }
+  } else if (id === 5) rowHouses(b, id)
+  else if (id === 19 || id === 22) foundry(b, g, id)
   else if (block.park) park(b)
   else {
     const height = 5.7 + (id % 3) * 1.28
-    if (id % 3 === 0) building(b, 0, 0, 21.7, 17.8, height, id)
+    if (id % 3 === 0 || id >= 12) building(b, 0, 0, 21.7, 17.8, height, id)
     else {
       building(b, -5.42, 0, 10.46, 17.8, height, id)
       building(b, 5.42, 0, 10.46, 17.8, 8.26 - (id % 3) * 1.28, id + 1)
@@ -300,7 +321,7 @@ function blockScene(block) {
       lettering(text, id % 2 ? '#ffd18b' : '#95e7dc'),
       9.4,
       1.76,
-      -(id % 3 ? 5.4 : 0),
+      -(id % 3 && id < 12 ? 5.4 : 0),
       -6,
       height + 0.75,
       true,
@@ -313,40 +334,83 @@ function blockScene(block) {
   return g
 }
 
-export function cityScenery(scene) {
-  scene.background = new T.Color(0x142939)
-  scene.add(new T.HemisphereLight(0xdfe6ff, 0xc68e7e, 1.35), pavement())
-  const key = sun(scene, -16, 27, 12, 1.86, 32)
-  key.color.setHex(0xffd3a0)
-  key.shadow.mapSize.set(1536, 1536)
-  const coast = builder()
-  coast.box(0, 0, -0.8, 350, 320, 0.3, 0x143642)
-  for (const s of [-1, 1]) {
-    coast.box(0, s * 79, 0.46, 176, 2, 0.92, 0x655551)
-    coast.box(s * 87, 0, 0.46, 2, 156, 0.92, 0x655551)
-    for (let i = -20; i <= 20; i++) {
-      coast.box(i * 4, s * 78.28, 0.99, 0.64, 0.5, 0.54, iron)
-      coast.box(s * 86.28, i * 3.7, 0.99, 0.5, 0.64, 0.54, iron)
-      if (i % 5 === 0) {
-        coast.box(i * 4, s * 86, 0, 3.3, 13, 0.3, 0x845336)
-        for (let j = 0; j < 9; j++) coast.box(i * 4, s * (80 + j * 1.4), 0.16, 3.3, 0.1, 0.04, 0x472c25)
+// Each vent is anchored to a drain or smokestack. Fade the small puffs
+// through a shared instance buffer instead of adding a light per street.
+function steam(scene) {
+  const vents = []
+  for (const x of avenues)
+    for (const y of streets) if ((x / 40 + y / 36) % 2 === 0) vents.push([x + 2, y - 1.8, 0.15])
+  for (const s of [-1, 1]) vents.push([147.56, 54 + 4 * s, 10.24])
+  const mist = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 0),
+    new T.MeshBasicMaterial({ color: 0xc2d1de, transparent: true, opacity: 0.115, depthWrite: false }),
+    vents.length * 5,
+  )
+  const stamp = new T.Object3D()
+  mist.frustumCulled = false
+  scene.add(mist)
+  return (x, y, w, h, time) => {
+    let count = 0
+    for (const [u, v, base] of vents) {
+      if (Math.abs(u - x) > w + 5 || Math.abs(v - y) > h + 7) continue
+      for (let i = 0; i < 5; i++) {
+        const t = (time * 0.31 + i * 0.2 + (u + v + 200) * 0.13) % 1
+        const size = Math.sin(t * Math.PI) * (base > 1 ? 1.05 : 0.46)
+        stamp.scale.set(size * 1.45, size, size)
+        stamp.position.set(u + t * t * 3, base + t * 4, v + Math.sin(t * 5 + i) * 0.29)
+        stamp.rotation.y = t * 3 + i
+        stamp.updateMatrix()
+        mist.setMatrixAt(count++, stamp.matrix)
       }
     }
-    for (let i = 0; i < 450; i++) {
-      const along = Math.random() * 240 - 120,
-        across = 80 + Math.random() * 36
-      const color = i % 5 ? 0x235268 : 0x488494
-      coast.box(along, s * across, -0.62, 0.4 + Math.random() * 2, 0.12, 0.014, color, 'glow')
-      coast.box(s * (across + 8), along, -0.62, 0.11, 0.4 + Math.random() * 2, 0.014, color, 'glow')
-    }
+    mist.count = count
+    mist.instanceMatrix.needsUpdate = true
   }
-  scene.add(coast.bake(false))
+}
+
+const light = [
+  // Sky, ground bounce, sky intensity, sun, strength
+  [0xfff1df, 0xb18381, 1.53, 0xffd09b, 2.25],
+  [0xc7c6f6, 0xb06966, 1.36, 0xff935b, 1.99],
+  [0x94a6f4, 0xad7d8c, 1.23, 0xffb08a, 1.39],
+  [0x859ee4, 0xa47b97, 1.15, 0x9bbeff, 1.06],
+]
+export function cityScenery(scene) {
+  scene.background = new T.Color(0x142939)
+  const sky = new T.HemisphereLight()
+  scene.add(sky, ...banks.map(pavement))
+  const key = sun(scene, -16, 27, 12, 1.86, 37)
+  key.shadow.mapSize.set(1536, 1536)
+  const tram = streetcar()
+  scene.add(tram.group)
+  const water = waterfront(scene)
+  const vents = steam(scene)
   const groups = blocks.map(blockScene)
   scene.add(...groups)
-  return (x, y, w, h) => {
+  const glow = []
+  scene.traverse((o) => {
+    if (o.material?.blending === T.AdditiveBlending) glow.push([o.material, o.material.opacity])
+  })
+  let phase
+  return (x, y, w, h, game) => {
+    const stage = Math.min(game.cleared.size, light.length - 1)
+    if (stage !== phase) {
+      phase = stage
+      const [top, bottom, ambient, color, power] = light[stage]
+      sky.color.setHex(top)
+      sky.groundColor.setHex(bottom)
+      sky.intensity = ambient
+      key.color.setHex(color)
+      key.intensity = power
+      for (const [material, opacity] of glow) material.opacity = opacity * (0.4 + stage * 0.27)
+    }
+    tram.group.position.set(game.tram.x, 0, game.tram.y)
+    tram.lamp.position.z = game.tram.dir * 6.4
+    water(game.time)
+    vents(x, y, w, h, game.time)
     key.target.position.set(x, 0, y)
-    key.position.set(x - 16, 27, y + 12)
+    key.position.set(x - 22, 24, y + 14)
     for (const g of groups)
-      g.visible = Math.abs(g.position.x - x) < w + 21 && Math.abs(g.position.z - y) < h + 20
+      g.visible = Math.abs(g.position.x - x) < w + 23 && Math.abs(g.position.z - y) < h * 1.12 + 22
   }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CityDrive, blocks, jobs, pavementHeight, route } from '../src/city.js'
+import { CityDrive, blocks, bridges, channel, jobs, pavementHeight, river, route } from '../src/city.js'
 import { STEP } from '../src/sim.js'
 
 function advance(game, seconds, input = {}) {
@@ -84,6 +84,7 @@ test('all pairs of job markers have street routes outside city blocks', () => {
         for (let j = 0; j <= 100; j++) {
           const x = start.x + ((end.x - start.x) * j) / 100,
             y = start.y + ((end.y - start.y) * j) / 100
+          assert.ok(!channel.some((b) => Math.abs(x - b.x) < b.w && Math.abs(y - b.y) < b.h))
           assert.ok(!blocks.some((b) => Math.abs(x - b.x) < 14 && Math.abs(y - b.y) < 12))
         }
       }
@@ -178,4 +179,86 @@ test('all Bluebird approaches count as one job and the ledger opens the station 
     g.recover()
     assert.equal(g.nearby, stop)
   }
+})
+
+test('the route uses a real bridge in both directions, even when starting mid-span', () => {
+  const north = jobs.find((j) => j.id === 'express')
+  const south = jobs.find((j) => j.id === 'getaway')
+  assert.ok(north.x > river.right && south.x > river.right)
+  // Approaching the turn, stay on the avenue until the actual cross street.
+  assert.deepEqual(route({ x: -80, y: -44 }, north)[1], { x: -80, y: -36 })
+  for (const [a, b, y] of [
+    [jobs[0], north, -36],
+    [jobs[4], south, 36],
+  ]) {
+    const points = route(a, b)
+    assert.ok(points.some((p) => p.x === 80 && p.y === y))
+    assert.ok(points.some((p) => p.x === 120 && p.y === y))
+    assert.deepEqual(route(b, a), points.reverse())
+    const center = { x: 100, y }
+    assert.equal(route(center, a)[1].x, 80)
+    assert.equal(route(center, b)[1].x, 120)
+  }
+})
+
+function openStreets() {
+  const g = new CityDrive()
+  g.traffic = []
+  g.cars = [g.player]
+  return g
+}
+
+test('drive across both spans, with solid quays and guard rails around open water', () => {
+  for (const y of bridges) {
+    const g = openStreets()
+    Object.assign(g.player, { x: 80, y, yaw: 0, vx: 22 })
+    advance(g, 1.8, { gas: 1 })
+    assert.ok(g.player.x > 120)
+    assert.equal(g.events.length, 0)
+    Object.assign(g.player, { x: 100, y, yaw: Math.PI / 2, vx: 0, vy: 19 })
+    advance(g, 0.4, { gas: 1 })
+    assert.ok(g.player.y <= y + 4)
+    assert.equal(g.events.at(-1).type, 'crash')
+  }
+  for (const side of [1, -1]) {
+    const g = openStreets()
+    Object.assign(g.player, { x: 100 - side * 20, y: 0, yaw: side > 0 ? 0 : Math.PI, vx: side * 20 })
+    advance(g, 0.6, { gas: 1 })
+    assert.ok(side > 0 ? g.player.x < river.left : g.player.x > river.right)
+    assert.equal(g.events.at(-1).type, 'crash')
+  }
+})
+
+test('each marked alley is drivable and routes out to a street', () => {
+  const alleys = blocks.filter((b) => b.alley)
+  assert.equal(alleys.length, 5)
+  for (const b of alleys) {
+    const g = openStreets()
+    Object.assign(g.player, { x: b.x, y: b.y - 18, yaw: Math.PI / 2, vy: 20 })
+    advance(g, 0.75, { gas: 1 })
+    const exit = route(g.player, jobs[0])[1]
+    assert.equal(exit.x, b.x)
+    assert.equal(Math.abs(exit.y - b.y), 18)
+    advance(g, 0.85, { gas: 1 })
+    assert.ok(g.player.y >= b.y + 18)
+    assert.equal(g.events.length, 0)
+  }
+})
+
+test('streetcar warns and stops for a car, respects the paused map and reverses at the terminal', () => {
+  const g = openStreets()
+  Object.assign(g.player, { x: g.tram.x, y: -36, yaw: 0 })
+  advance(g, 4)
+  assert.ok(g.tram.y < -41 && g.tram.y > -42)
+  assert.equal(g.tram.speed, 0)
+  assert.ok(g.events.some((e) => e.type === 'bell'))
+  g.player.x = 150
+  g.bigMap = true
+  const paused = { ...g.tram }
+  advance(g, 1)
+  assert.deepEqual(g.tram, paused)
+  g.bigMap = false
+  advance(g, 18)
+  assert.equal(g.tram.dir, -1)
+  assert.ok(g.tram.y < 60 && g.tram.y > 20)
 })

@@ -3,19 +3,51 @@ import { STEP } from './sim.js'
 // Street coordinates are metres east and south. The same blocks drive the scenery,
 // collision, traffic, pedestrians, and the map on the dashboard.
 export const city = { id: 'city', name: 'Port Mercy' }
-export const avenues = [-80, -40, 0, 40, 80]
+export const avenues = [-80, -40, 0, 40, 80, 120, 160, 200]
 export const streets = [-72, -36, 0, 36, 72]
+export const bridges = [-36, 36]
+export const railX = 160
+export const west = avenues[0],
+  east = avenues.at(-1)
+export const river = { left: 86, right: 114 }
+export const banks = [
+  [west - 6, river.left],
+  [river.right, east + 6],
+]
+// Rectangles of open water. The quay and bridge rails follow these exact edges.
+export const channel = [
+  [-78, bridges[0] - 6],
+  [bridges[0] + 6, bridges[1] - 6],
+  [bridges[1] + 6, 78],
+].map(([top, bottom]) => ({
+  x: (river.left + river.right) / 2,
+  y: (top + bottom) / 2,
+  w: (river.right - river.left) / 2,
+  h: (bottom - top) / 2,
+}))
+
+export function district({ x, y }) {
+  if (x >= river.left && x <= river.right) return y < 0 ? 'Union Bridge' : 'Foundry Bridge'
+  if (x > river.right) return y < 0 ? 'Rail End' : 'Ironworks'
+  if (x > 40) return 'The Docks'
+  if (x < 0 && y < 0) return 'Old Ward'
+  if (x < 0) return 'The Exchange'
+  return y < 36 ? 'Midtown' : 'Bluebird Row'
+}
+
 // Leave the curb side of each sidewalk clear for cars cutting a corner.
 export const fixtures = { lampX: 11.48, lampY: 8.5, binX: 11.52, postX: 11.5 }
 
-function obstacles(id, park) {
+function obstacles(id, park, alley) {
   const boxes = []
   const add = (x, y, w, h) => boxes.push({ x, y, w: w / 2, h: h / 2 })
-  if (id === 14 || id === 3) {
+  if (id === 14 || id === 23) {
     // Loading bays face north at Pier 7 and east at Motor Works.
     const yard = (x, y, w, h) => (id === 14 ? add(x, y, w, h) : add(-y, x, h, w))
     yard(0, 2.7, 21, 11.6)
     for (const side of [-1, 1]) yard(side * 6.93, -6.45, 5.24, 1.68)
+  } else if (alley) {
+    for (const side of [-1, 1]) add(side * 6.55, 0, 8.4, 18)
   } else if (park) add(0, 0, 22.22, 18.22)
   else add(0, 0, id % 3 ? 21.48 : 21.88, 17.98)
   for (const side of [-1, 1]) {
@@ -27,20 +59,24 @@ function obstacles(id, park) {
   return boxes
 }
 
-export const blocks = avenues.slice(1).flatMap((x, i) =>
-  streets.slice(1).map((y, j) => {
-    const id = 4 * i + j
-    const park = id === 10 || id === 1
-    return { x: x - 20, y: y - 18, id, park, obstacles: obstacles(id, park) }
-  }),
-)
+export const blocks = avenues
+  .slice(1)
+  .filter((x) => x !== 120)
+  .flatMap((x, i) =>
+    streets.slice(1).map((y, j) => {
+      const id = 4 * i + j
+      const park = id === 10 || id === 1
+      const alley = [4, 6, 15, 18, 21].includes(id)
+      return { x: x - 20, y: y - 18, id, park, alley, obstacles: obstacles(id, park, alley) }
+    }),
+  )
 export const jobs = [
   { id: 'marlowe', name: 'The Marlowe', x: 3, y: -18, letter: 'M' },
   { id: 'freight', name: 'Freight Terminal', x: 60, y: 3, letter: 'F' },
   { id: 'river', name: 'River Run', x: -60, y: -39, letter: 'R', wins: 1 },
-  { id: 'getaway', name: 'The Getaway', x: -43, y: 54, letter: 'G', wins: 2 },
+  { id: 'getaway', name: 'The Getaway', x: 197, y: 54, letter: 'G', wins: 2 },
   { id: 'speakeasy', name: 'The Speakeasy', x: 20, y: 69, letter: 'S', entrance: 'front' },
-  { id: 'express', name: 'The Night Express', x: 60, y: -39, letter: 'N', requires: 'speakeasy' },
+  { id: 'express', name: 'The Night Express', x: 140, y: -39, letter: 'N', requires: 'speakeasy' },
   { id: 'bank', name: 'Mercy Bank', x: -65, y: 3, letter: 'B', requires: 'express' },
 ]
 // Side doors share the Bluebird's clear, but keep their own spawn and retry point.
@@ -63,8 +99,10 @@ export function pavementHeight(x, y) {
   return 0.175 * clamp(0.5 + inset / 0.6, 0, 1)
 }
 
+const alleys = blocks.filter((b) => b.alley)
+const insideAlley = (p) => alleys.find((b) => Math.abs(b.x - p.x) < 3 && Math.abs(b.y - p.y) < 12)
 const junction = ({ x, y }) => ({
-  x: clamp(Math.round(x / 40), -2, 2) * 40,
+  x: clamp(Math.round(x / 40), west / 40, east / 40) * 40,
   y: clamp(Math.round(y / 36), -2, 2) * 36,
 })
 
@@ -79,7 +117,7 @@ function exits(p) {
     along ? { x: n.x + Math.sign(p.x - n.x) * 40, y: n.y } : { x: n.x, y: n.y + Math.sign(p.y - n.y) * 36 },
   ]
 }
-export function route(from, to) {
+function streetRoute(from, to) {
   const a = junction(from),
     b = junction(to)
   if (
@@ -102,6 +140,42 @@ export function route(from, to) {
       best = points.filter((p, i) => !i || dist(p, points[i - 1]) > 0.01)
     }
   return best
+}
+
+function shortest(paths) {
+  let best,
+    length = Infinity
+  for (const path of paths) {
+    let d = 0
+    for (let i = 1; i < path.length; i++) d += dist(path[i - 1], path[i])
+    if (d < length) {
+      length = d
+      best = path
+    }
+  }
+  return best
+}
+
+// Keep through traffic on the main streets. Once inside a cut-through, route
+// out of either end. A car already on the river must finish its own crossing.
+export function route(from, to) {
+  const alley = insideAlley(from)
+  if (alley) {
+    if (insideAlley(to) === alley) return [from, to]
+    return shortest([-18, 18].map((dy) => [from, ...route({ x: alley.x, y: alley.y + dy }, to)]))
+  }
+  if (insideAlley(to)) return route(to, from).reverse()
+  const crossing = (p) => p.x > river.left && p.x < river.right
+  if (crossing(from)) {
+    const y = from.y < 0 ? bridges[0] : bridges[1]
+    if (crossing(to) && Math.abs(to.y - y) <= 6) return [from, to]
+    return shortest([80, 120].map((x) => [from, ...route({ x, y }, to)]))
+  }
+  if (crossing(to)) return route(to, from).reverse()
+  if (Math.max(from.x, to.x) <= river.left || Math.min(from.x, to.x) >= river.right)
+    return streetRoute(from, to)
+  if (from.x > to.x) return route(to, from).reverse()
+  return shortest(bridges.map((y) => [...streetRoute(from, { x: 80, y }), ...streetRoute({ x: 120, y }, to)]))
 }
 
 function car(x, y, yaw) {
@@ -158,14 +232,20 @@ function obstacleContact(p, x, y, box) {
   // A pileup can shove an axle inside the obstacle.
   return px < py ? wallContact(p, Math.sign(x) || 1, 0, px) : wallContact(p, 0, Math.sign(y) || 1, py)
 }
-function contain(p) {
+function contain(p, tram) {
   let hit = 0
   for (const offset of axles) {
     const axleX = offset * Math.cos(p.yaw),
       axleY = offset * Math.sin(p.yaw)
     const x = p.x + axleX,
       y = p.y + axleY
-    if (Math.abs(x) > 85) hit = Math.max(hit, wallContact(p, -Math.sign(x), 0, Math.abs(x) - 85))
+    if (Math.abs(x - tram.x) < tram.w + 1 && Math.abs(y - tram.y) < tram.h + 1)
+      hit = Math.max(hit, obstacleContact(p, x - tram.x, y - tram.y, tram))
+    if (x < west - 5) hit = Math.max(hit, wallContact(p, 1, 0, west - 5 - x))
+    if (x > east + 5) hit = Math.max(hit, wallContact(p, -1, 0, x - east - 5))
+    if (x > river.left - 1 && x < river.right + 1) {
+      for (const box of channel) hit = Math.max(hit, obstacleContact(p, x - box.x, y - box.y, box))
+    }
     if (Math.abs(y) > 77) hit = Math.max(hit, wallContact(p, 0, -Math.sign(y), Math.abs(y) - 77))
     for (const b of blocks) {
       if (Math.abs(x - b.x) > 15 || Math.abs(y - b.y) > 13) continue
@@ -266,6 +346,40 @@ function civilian(a, cars, dt) {
   steerTo(a, point, blocked ? (creep ? 2 : 0) : a.cruise, dt)
 }
 
+// The double-ended streetcar reverses at each terminus. Brake for either
+// axle of a car across the tracks and leave room for it to pull away.
+function runTram(game, dt) {
+  const t = game.tram
+  if (t.wait > 0) {
+    t.wait -= dt
+    return
+  }
+  const remaining = 60 - t.dir * t.y
+  let gap = remaining
+  for (const a of game.cars) {
+    if (Math.abs(a.x - t.x) > 4) continue
+    for (const axle of axles) {
+      if (Math.abs(a.x + axle * Math.cos(a.yaw) - t.x) >= t.w + 1.1) continue
+      const ahead = (a.y + axle * Math.sin(a.yaw) - t.y) * t.dir
+      if (ahead > 0) gap = Math.min(gap, Math.max(0, ahead - t.h - 1.5))
+    }
+  }
+  const brakingSpeed = Math.sqrt(2 * 5 * gap)
+  t.speed = gap < 1e-6 ? 0 : move(t.speed, Math.min(8, brakingSpeed), 5 * dt)
+  const step = Math.min(gap, dt * t.speed)
+  t.y += t.dir * step
+  if (remaining - step < 1e-6) {
+    t.y = 60 * t.dir
+    t.wait = 2.5
+    t.speed = 0
+    t.dir *= -1
+  }
+  if (t.ringAt < game.time && (gap < 4 || streets.some((y) => Math.abs(y - t.y - t.dir * 11) < 0.2))) {
+    if (dist(game.player, t) < 32) game.events.push({ type: 'bell', x: t.x, y: t.y })
+    t.ringAt = game.time + 3.5
+  }
+}
+
 export class CityDrive {
   constructor() {
     this.map = city
@@ -277,6 +391,7 @@ export class CityDrive {
     this.target = jobs[0]
     this.walkers = blocks.flatMap((b) => [0, 1, 2].map((i) => walker(b, i)))
     this.player = car(2.8, 14, -Math.PI / 2)
+    this.tram = { x: railX, y: -54, w: 1.06, h: 4.1, dir: 1, speed: 0, wait: 0, ringAt: 0 }
     this.rival = { ...traffic(-60, -18, 20, 18, 2), chasing: false, shoved: 0 }
     this.traffic = [
       traffic(-60, -36, 20, 36, 0),
@@ -296,6 +411,14 @@ export class CityDrive {
     ]
     this.traffic.at(-2).x = -16
     this.traffic.at(-1).y = 16
+    this.traffic.push(
+      traffic(100, 0, 20, 36, 0),
+      traffic(140, -36, 20, 36, 2),
+      traffic(180, 0, 20, 72, 4),
+      traffic(160, 54, 40, 18, 6),
+      traffic(160, -54, 40, 18, 0),
+      traffic(140, 36, 20, 36, 4),
+    )
     this.cars = [this.player, this.rival, ...this.traffic]
   }
   get known() {
@@ -392,6 +515,7 @@ export class CityDrive {
       return
     }
     drive(p, input, dt)
+    runTram(this, dt)
     for (const a of this.traffic) if (!(a.stun > 0)) civilian(a, this.cars, dt)
     this.chase(dt)
     for (const a of this.cars) {
@@ -414,7 +538,7 @@ export class CityDrive {
       }
     }
     for (const a of this.cars) {
-      const power = contain(a)
+      const power = contain(a, this.tram)
       if (a === p) this.hit(p, power)
       if (a === rival && rival.shoved > 0 && power >= 4) {
         this.hit(a, 18)

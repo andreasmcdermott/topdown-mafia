@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { cityScenery } from './cityScenery.js'
-import { blocks, route, jobs, pavementHeight } from './city.js'
+import { banks, blocks, bridges, district, east, jobs, pavementHeight, river, route, west } from './city.js'
 import { rider, vehicle } from './bridge.js'
 import { person } from './assets.js'
 import { cameraShake } from './cameraShake.js'
@@ -40,45 +40,104 @@ function label(x, y, text, color = gold, local = false) {
 }
 function minimap(game, points, wide) {
   const size = wide
-    ? Math.min(innerWidth * 0.85, innerHeight * 0.69)
-    : Math.min(innerWidth * 0.32, Math.max(150, Math.min(240, innerHeight * 0.25)))
-  const s = size / 196
+    ? Math.min(innerWidth * 0.91, innerHeight * 1.08, 1180)
+    : Math.min(innerWidth * 0.33, Math.max(196, Math.min(344, innerHeight * 0.37)))
+  const s = size / (east - west + 36)
+  const cx = (west + east) / 2
+  const bottom = 90 * s
+  const caption = wide ? Math.min(42, innerHeight * 0.08) : 25
+  const left = -size / 2
+  const r = wide ? T.MathUtils.clamp(4.7 * s, 8, 15) : Math.min(8, 7.3 * s)
   hud.save()
   if (wide) {
-    hud.fillStyle = '#070b16a8'
+    hud.fillStyle = '#070b16c7'
     hud.fillRect(0, 0, innerWidth, innerHeight)
   }
   hud.translate(
-    wide ? innerWidth / 2 : innerWidth * 0.97 - size / 2,
-    wide ? innerHeight / 2 : innerHeight * 0.96 - size * 0.46,
+    wide ? innerWidth / 2 : innerWidth * 0.97 + left,
+    wide ? innerHeight / 2 : innerHeight * 0.96 - bottom,
   )
-  hud.fillStyle = '#0c1929f2'
-  hud.fillRect(-size / 2, -90 * s, size, 180 * s)
-  hud.strokeStyle = '#e8c188bc'
+  hud.fillStyle = '#0c1827f7'
+  hud.fillRect(left, -bottom - caption, size, 2 * bottom + caption)
+  hud.strokeStyle = '#d7ae72'
   hud.lineWidth = 1
-  hud.strokeRect(-size / 2, -90 * s, size, 180 * s)
+  hud.strokeRect(left, -bottom - caption, size, 2 * bottom + caption)
+  hud.font = '600 ' + (wide ? 21 : 13) + 'px "Barlow Condensed"'
+  hud.textAlign = 'left'
+  hud.fillStyle = gold
+  hud.fillText(
+    wide ? 'P O R T   M E R C Y    /    1 9 2 9' : district(game.player).toUpperCase(),
+    left + caption / 2,
+    -bottom - caption * 0.35,
+    size * 0.51,
+  )
+  hud.textAlign = 'right'
+  hud.fillStyle = '#f9ead2'
+  hud.fillText(
+    ['AFTERNOON', 'SUNSET', 'DUSK', 'NIGHT'][Math.min(3, game.cleared.size)],
+    -left - caption / 2,
+    -bottom - caption * 0.35,
+    size * 0.34,
+  )
+  hud.textAlign = 'center'
   if (wide) {
-    hud.strokeRect(-size / 2 - 4, -90 * s - 4, size + 8, 180 * s + 8)
-    hud.fillStyle = gold
-    hud.textAlign = 'center'
-    hud.font = '600 17px "Barlow Condensed"'
-    hud.fillText('P O R T   M E R C Y    ·    1 9 2 9', 0, -90 * s - 18)
-    hud.fillStyle = '#ff7967'
-    hud.fillText(game.rival.wrecked ? 'Streets clear' : '●  Rival', 0, 90 * s + 26)
+    hud.strokeRect(left - 5, -bottom - caption - 5, size + 10, 2 * bottom + caption + 10)
+    hud.font = '600 15px "Barlow Condensed"'
+    hud.fillStyle = game.rival.wrecked ? green : '#ff907a'
+    hud.fillText(game.rival.wrecked ? 'STREETS CLEAR' : '●   RIVAL CAR', 0, bottom + 29)
   }
-  hud.fillStyle = '#495667'
-  hud.fillRect(-86 * s, -78 * s, 172 * s, 156 * s)
+
+  hud.translate(-cx * s, 0)
+  hud.fillStyle = '#15394a'
+  hud.fillRect((west - 17) * s, -89 * s, size - 2 * s, 178 * s)
+  if (wide) {
+    hud.fillStyle = '#367083'
+    for (let i = -86; i < 86; i += 3)
+      hud.fillRect((river.left + 2 + ((i + 86) % 17)) * s, i * s, (3 + ((i + 86) % 6)) * s, 1)
+  }
+  hud.fillStyle = '#66737b'
+  for (const [lo, hi] of banks) hud.fillRect(lo * s, -78 * s, (hi - lo) * s, 156 * s)
+  for (const y of bridges) {
+    hud.fillStyle = '#ac9978'
+    hud.fillRect(river.left * s, (y - 6) * s, (river.right - river.left) * s, 12 * s)
+    hud.fillStyle = '#66737b'
+    hud.fillRect(river.left * s, (y - 4) * s, (river.right - river.left) * s, 8 * s)
+  }
   for (const b of blocks) {
-    hud.fillStyle = b.park ? '#294d45' : '#18202c'
+    hud.fillStyle = b.park ? '#255a4a' : '#182333'
     hud.fillRect((b.x - 15) * s, (b.y - 13) * s, 30 * s, 26 * s)
+    if (wide) {
+      hud.strokeStyle = '#3b4758'
+      hud.strokeRect((b.x - 13.5) * s, (b.y - 11.5) * s, 27 * s, 23 * s)
+    }
+    if (b.alley) {
+      hud.fillStyle = '#495765'
+      hud.fillRect((b.x - 1.9) * s, (b.y - 13) * s, 3.8 * s, 26 * s)
+    }
   }
+  if (wide && s > 2.45) {
+    hud.font = '600 ' + Math.round(Math.min(15, 5 * s)) + 'px "Barlow Condensed"'
+    hud.fillStyle = '#b3c6d5'
+    for (const id of [5, 3, 10, 13, 20, 18]) {
+      const b = blocks[id]
+      hud.fillText(district(b).toUpperCase(), b.x * s, (b.y + 1.6) * s, 26 * s)
+    }
+    hud.fillStyle = '#fdedbc'
+    for (const y of bridges)
+      hud.fillText(district({ x: 100, y }).toUpperCase(), 100 * s, (y - 10) * s, 27 * s)
+  }
+
   hud.lineJoin = 'round'
   hud.beginPath()
   for (const p of points) hud.lineTo(p.x * s, p.y * s)
-  hud.strokeStyle = gold
-  hud.lineWidth = Math.max(2, 2.3 * s)
+  hud.strokeStyle = ink
+  hud.lineWidth = wide ? 7 : 3.6
   hud.stroke()
-  const r = T.MathUtils.clamp(10 * s, 7.5, 15)
+  hud.strokeStyle = gold
+  hud.lineWidth = wide ? 4 : 2
+  hud.stroke()
+  hud.fillStyle = '#68e8cd'
+  hud.fillRect((game.tram.x - 1.25) * s, (game.tram.y - 4) * s, 2.5 * s, 8 * s)
   hud.lineWidth = 1.5
   for (const job of game.known) {
     const x = job.x * s,
@@ -91,11 +150,17 @@ function minimap(game, points, wide) {
     hud.font = '600 ' + r * 1.48 + 'px "Barlow Condensed"'
     hud.textAlign = 'center'
     hud.fillText(done ? '✓' : job.letter, x, y + r * 0.53)
-    if (wide) {
+    if (wide && (s > 2.35 || job === game.target)) {
       const limit = size / 2 - 80
       const name = job.entrance && job.entrance !== 'front' ? job.entrance : job.name
-      const offset = job.entrance === 'front' ? r + 18 : -r - 19
-      label(T.MathUtils.clamp(x, -limit, limit), y + offset, name.toUpperCase(), color, true)
+      const offset = job.entrance === 'front' && s > 2.1 ? r + 18 : -r - 19
+      label(
+        cx * s + T.MathUtils.clamp(x - cx * s, -limit, limit),
+        y + offset,
+        name.toUpperCase(),
+        color,
+        true,
+      )
     }
   }
   if (!game.rival.wrecked) circle(game.rival.x * s, game.rival.y * s, 5, '#ff6450', ink)
@@ -141,7 +206,7 @@ function dashboard(game, cam, pointer) {
       hud.ellipse(x, y, 3 * px, 2.8 * px, 0, 0, tau)
       hud.stroke()
       hud.setLineDash([])
-      if (marker !== near && y > px * 3 + 26 && y < innerHeight)
+      if (marker !== near && y > px * 3 + 36 + innerHeight * 0.08 && y < innerHeight)
         label(x, y - 3 * px - 13, marker.name.toUpperCase(), color)
     }
     if (!game.rival.wrecked) {
@@ -214,12 +279,17 @@ export function cityView(game, settings) {
   const brakes = [-1, 1].map((side) =>
     halo(vehicles[0].group, -2.15, side * 0.68, 0.96, 2.2, 1.8, 0xff260c, 1),
   )
-  const people = game.walkers.map((_, i) => {
-    const rig = person(['Nell', 'Vince', 'Rook', 'Bruno'][i % 4])
-    scene.add(rig.base)
+  // Reuse the rig when another walker of the same type enters the view.
+  // Keep an on-screen walker's own animation phase across frames.
+  const walkers = new Map()
+  const cast = ['Nell', 'Vince', 'Rook', 'Bruno']
+  const spare = cast.map(() => [])
+  function pedestrian(type) {
+    if (spare[type].length) return spare[type].pop()
+    const rig = person(cast[type])
     halo(rig.base, 0, 0, 0.02, 1.44, 1.13, 0x020714, 0.87, true, false)
     return rig
-  })
+  }
   const tracks = new T.InstancedMesh(
     new T.BoxGeometry(1, 1, 1),
     new T.MeshBasicMaterial({ color: 0x1c202f }),
@@ -239,14 +309,14 @@ export function cityView(game, settings) {
     last,
     leadX = 0,
     leadY = 0,
-    span = 30
+    span = 35
   function reset(g) {
     game = g
     bits = []
     last = null
     shake.reset()
     leadX = leadY = 0
-    span = 30
+    span = 35
   }
   function resize() {
     const ratio = Math.min(devicePixelRatio, 2)
@@ -259,8 +329,8 @@ export function cityView(game, settings) {
     for (const e of game.events) {
       const d = dist(e, p)
       if (d > 32) continue
-      sound(e.type, false, (e.x - p.x) / 25, 1 / (1 + d * 0.14))
-      if (e.type === 'horn') continue
+      sound(e.type, false, (e.x - p.x) / 25, 1 / (1 + d * 0.14), e)
+      if (e.type === 'horn' || e.type === 'bell') continue
       if (d < 8) shake.impact(Math.min(0.22, e.power * 0.012))
       for (let k = 0; k < Math.min(34, e.power * 2); k++) {
         const yaw = Math.random() * tau,
@@ -334,7 +404,7 @@ export function cityView(game, settings) {
     const damp = (a, b) => T.MathUtils.damp(a, b, 5, elapsed)
     leadX = damp(leadX, p.vx * 0.34)
     leadY = damp(leadY, p.vy * 0.34)
-    span = damp(span, 30 + game.speed * 0.49)
+    span = damp(span, 35 + game.speed * 0.53)
     const x = p.x + leadX,
       y = p.y + leadY
     cam.top = Math.max(span / 2, (14 * innerHeight) / innerWidth)
@@ -342,11 +412,11 @@ export function cityView(game, settings) {
     cam.right = (cam.top * innerWidth) / innerHeight
     cam.left = -cam.right
     cam.updateProjectionMatrix()
-    cam.position.set(x, 54, y + 17)
+    cam.position.set(x, 54, y + 24)
     cam.lookAt(x, 0, y)
     shake.update(elapsed, false)
-    scenery(x, y, cam.right, cam.top)
-    const visible = (a) => Math.abs(a.x - x) < cam.right + 5 && Math.abs(a.y - y) < cam.top * 1.06 + 5
+    scenery(x, y, cam.right, cam.top, game)
+    const visible = (a) => Math.abs(a.x - x) < cam.right + 5 && Math.abs(a.y - y) < cam.top * 1.1 + 5
     vehicles.forEach((car, i) => {
       const a = game.cars[i]
       car.group.visible = visible(a)
@@ -356,10 +426,22 @@ export function cityView(game, settings) {
     })
     driver({ x: -0.32, y: -0.34, yaw: 0, speed: 0, gun: null, flash: 0 }, 0.28, dt)
     lamp.position.set(p.x + 3 * Math.cos(p.yaw), 1.6, p.y + 3 * Math.sin(p.yaw))
-    people.forEach((rig, i) => {
-      const a = game.walkers[i]
-      rig.base.visible = visible(a)
-      if (!rig.base.visible) return
+    game.walkers.forEach((a, i) => {
+      let rig = walkers.get(i)
+      const type = i % cast.length
+      if (!visible(a)) {
+        if (rig) {
+          scene.remove(rig.base)
+          spare[type].push(rig)
+          walkers.delete(i)
+        }
+        return
+      }
+      if (!rig) {
+        rig = pedestrian(type)
+        walkers.set(i, rig)
+        scene.add(rig.base)
+      }
       rig.update(a, dt)
       rig.base.position.y = 0.18
     })
