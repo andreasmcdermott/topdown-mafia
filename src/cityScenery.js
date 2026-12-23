@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { builder, canvasMap, plane, halo, sun } from './geometry.js'
 import { avenues, streets, banks, blocks, fixtures, railX } from './city.js'
+import { batchGlows } from './cityBatch.js'
 import { waterfront } from './cityRiver.js'
 import { landmarks, foundry, rowHouses, streetcar } from './cityLandmarks.js'
 
@@ -331,6 +332,13 @@ function blockScene(block) {
     halo(g, 0, 9.5, 0.22, 13, 5, 0xff9636, 0.5)
   }
   g.add(b.bake())
+  batchGlows(g)
+  // Static geometry never moves. Compute bounds before the first drive past.
+  g.updateMatrixWorld(true)
+  g.traverse((o) => {
+    o.matrixAutoUpdate = false
+    if (o.isMesh) o.geometry.computeBoundingSphere()
+  })
   return g
 }
 

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const shapes = {
   box: new T.BoxGeometry(),
+  flat: new T.PlaneGeometry().rotateX(-Math.PI / 2),
   cylinder: new T.CylinderGeometry(1, 1, 1, 14),
   vase: new T.CylinderGeometry(1, 0.68, 1, 9),
   orb: new T.IcosahedronGeometry(1, 1),

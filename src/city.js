@@ -1,4 +1,5 @@
 import { STEP } from './sim.js'
+import { walk } from './pedestrians.js'
 
 // Street coordinates are metres east and south. The same blocks drive the scenery,
 // collision, traffic, pedestrians, and the map on the dashboard.
@@ -181,6 +182,22 @@ export function route(from, to) {
 function car(x, y, yaw) {
   return { x, y, yaw, vx: 0, vy: 0, turn: 0, cooldown: 0, alive: true }
 }
+function snapshot(a) {
+  a.lastX = a.x
+  a.lastY = a.y
+  a.lastYaw = a.yaw
+}
+
+// Interpolate between fixed simulation steps, taking the short turn through ±π.
+export function carPose(a, alpha, pose) {
+  pose.x = a.lastX + alpha * (a.x - a.lastX)
+  pose.y = a.lastY + alpha * (a.y - a.lastY)
+  pose.yaw = a.lastYaw + alpha * wrap(a.yaw - a.lastYaw)
+  pose.turn = a.turn
+  pose.wrecked = a.wrecked
+  return pose
+}
+
 function drive(p, input, dt) {
   const gas = input.gas || 0,
     brake = input.brake || 0
@@ -305,6 +322,8 @@ function walker(b, i) {
   const k = (b.id * 3 + i * 3) % 8
   return {
     ...path[k],
+    block: b,
+    lookIn: ((b.id * 3 + i) % 9) * STEP,
     yaw: 0,
     path,
     next: (k + 1) % 8,
@@ -420,6 +439,7 @@ export class CityDrive {
       traffic(140, 36, 20, 36, 4),
     )
     this.cars = [this.player, this.rival, ...this.traffic]
+    this.cars.forEach(snapshot)
   }
   get known() {
     return stops.filter(
@@ -441,6 +461,7 @@ export class CityDrive {
     this.until = this.time + duration
   }
   park() {
+    this.cars.forEach(snapshot)
     this.player.vx = this.player.vy = this.player.turn = 0
     this.bigMap = this.player.braking = this.player.skid = false
     this.events.length = 0
@@ -452,6 +473,7 @@ export class CityDrive {
     Object.assign(this.player, car(spot.x, spot.y, -Math.PI / 2))
     if (spot.id === 'freight' || spot.id === 'bank') this.player.yaw = 0
     if (spot.id === 'river' || spot.id === 'express' || spot.entrance === 'front') this.player.yaw = Math.PI
+    snapshot(this.player)
     this.notify('Car recovered')
   }
   complete(job) {
@@ -514,6 +536,7 @@ export class CityDrive {
       this.enter = this.lastJob
       return
     }
+    this.cars.forEach(snapshot)
     drive(p, input, dt)
     runTram(this, dt)
     for (const a of this.traffic) if (!(a.stun > 0)) civilian(a, this.cars, dt)
@@ -547,11 +570,6 @@ export class CityDrive {
       }
     }
     rival.shoved = Math.max(0, rival.shoved - dt)
-    for (const a of this.walkers) {
-      const goal = follow(a, 0.12)
-      a.yaw = Math.atan2(goal.y - a.y, goal.x - a.x)
-      a.x += Math.cos(a.yaw) * a.speed * dt
-      a.y += Math.sin(a.yaw) * a.speed * dt
-    }
+    for (const a of this.walkers) walk(a, this.cars, dt)
   }
 }

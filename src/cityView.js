@@ -1,6 +1,19 @@
 import * as T from 'three'
+import { cityCar, batchGlows } from './cityBatch.js'
 import { cityScenery } from './cityScenery.js'
-import { banks, blocks, bridges, district, east, jobs, pavementHeight, river, route, west } from './city.js'
+import {
+  banks,
+  blocks,
+  bridges,
+  carPose,
+  district,
+  east,
+  jobs,
+  pavementHeight,
+  river,
+  route,
+  west,
+} from './city.js'
 import { rider, vehicle } from './bridge.js'
 import { person } from './assets.js'
 import { cameraShake } from './cameraShake.js'
@@ -180,6 +193,10 @@ function minimap(game, points, wide) {
   hud.restore()
 }
 
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text
+}
+
 function dashboard(game, cam, pointer) {
   const p = game.player,
     job = game.target,
@@ -225,18 +242,22 @@ function dashboard(game, cam, pointer) {
   }
   minimap(game, points, game.bigMap)
   hud.restore()
-  $('room').textContent = 'Port Mercy'
-  $('tally').textContent = game.cleared.size + ' / ' + jobs.length + ' jobs'
-  $('gun').textContent = 'Lark  ·  ' + Math.round(game.speed * 2.237) + ' mph'
+  setText($('room'), 'Port Mercy')
+  setText($('tally'), game.cleared.size + ' / ' + jobs.length + ' jobs')
+  setText($('gun'), 'Lark  ·  ' + Math.round(game.speed * 2.237) + ' mph')
   const take = $('take')
-  take.hidden = false
-  take.querySelector('kbd').textContent = near ? (pointer.pad ? 'X' : 'E') : pointer.pad ? 'RB' : 'Tab'
-  take.querySelector('span').textContent = near
-    ? (game.cleared.has(near.id) ? 'Replay ' : 'Enter ') + near.name
-    : job.name + (game.bigMap ? '' : '  ·  ' + Math.round(remaining) + ' m') + '  ·  Change job'
-  $('city-hint').textContent = pointer.pad
-    ? 'View  ·  Hold for map     A  ·  Handbrake'
-    : 'M  ·  Hold for map     Space  ·  Handbrake'
+  if (take.hidden) take.hidden = false
+  setText(take.querySelector('kbd'), near ? (pointer.pad ? 'X' : 'E') : pointer.pad ? 'RB' : 'Tab')
+  setText(
+    take.querySelector('span'),
+    near
+      ? (game.cleared.has(near.id) ? 'Replay ' : 'Enter ') + near.name
+      : job.name + (game.bigMap ? '' : '  ·  ' + Math.round(remaining) + ' m') + '  ·  Change job',
+  )
+  setText(
+    $('city-hint'),
+    pointer.pad ? 'View  ·  Hold for map     A  ·  Handbrake' : 'M  ·  Hold for map     Space  ·  Handbrake',
+  )
 }
 
 function placeCar(group, a, player) {
@@ -262,8 +283,12 @@ export function cityView(game, settings) {
   const shake = cameraShake(cam, settings)
   const scenery = cityScenery(scene)
   const colors = [0x6f9069, 0x324563, 0xb59058, 0x78524a, 0x456969, 0x61455d]
+  const sedan = cityCar('Regent')
   const vehicles = game.cars.map((a, i) => {
-    const car = vehicle(i ? 'Regent' : 'Lark', false, i === 1)
+    const car = i
+      ? vehicle('Regent', false, i === 1, sedan.clone())
+      : vehicle('Lark', false, false, cityCar('Lark'))
+    batchGlows(car.group)
     scene.add(car.group)
     if (i > 1) {
       const paint = new T.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.46 })
@@ -271,6 +296,7 @@ export function cityView(game, settings) {
         if (m.material?.name === 'Billiard green') m.material = paint
       })
     }
+    car.pose = {}
     return car
   })
   const driver = rider(vehicles[0].group, 'Rook')
@@ -319,7 +345,7 @@ export function cityView(game, settings) {
     span = 35
   }
   function resize() {
-    const ratio = Math.min(devicePixelRatio, 2)
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(3100000 / (innerWidth * innerHeight)))
     $('marks').width = innerWidth * ratio
     $('marks').height = innerHeight * ratio
     hud.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -395,9 +421,12 @@ export function cityView(game, settings) {
       last ??= { x, y }
     }
   }
-  function update(dt, elapsed, pointer) {
+  let alpha = 1
+  function update(dt, elapsed, pointer, fraction = 1) {
     const p = game.player
     if (game.bigMap) dt = elapsed = 0
+    else alpha = fraction
+    const driverPose = carPose(p, alpha, vehicles[0].pose)
     motor(game.bigMap ? null : game.speed)
     for (const brake of brakes) brake.visible = p.braking
     effects(dt)
@@ -405,8 +434,8 @@ export function cityView(game, settings) {
     leadX = damp(leadX, p.vx * 0.34)
     leadY = damp(leadY, p.vy * 0.34)
     span = damp(span, 35 + game.speed * 0.53)
-    const x = p.x + leadX,
-      y = p.y + leadY
+    const x = driverPose.x + leadX,
+      y = driverPose.y + leadY
     cam.top = Math.max(span / 2, (14 * innerHeight) / innerWidth)
     cam.bottom = -cam.top
     cam.right = (cam.top * innerWidth) / innerHeight
@@ -421,11 +450,15 @@ export function cityView(game, settings) {
       const a = game.cars[i]
       car.group.visible = visible(a)
       if (!car.group.visible) return
-      placeCar(car.group, a, i === 0)
+      placeCar(car.group, i ? carPose(a, alpha, car.pose) : driverPose, i === 0)
       car.roll(dt * (a.vx * Math.cos(a.yaw) + a.vy * Math.sin(a.yaw)))
     })
     driver({ x: -0.32, y: -0.34, yaw: 0, speed: 0, gun: null, flash: 0 }, 0.28, dt)
-    lamp.position.set(p.x + 3 * Math.cos(p.yaw), 1.6, p.y + 3 * Math.sin(p.yaw))
+    lamp.position.set(
+      driverPose.x + 3 * Math.cos(driverPose.yaw),
+      1.6,
+      driverPose.y + 3 * Math.sin(driverPose.yaw),
+    )
     game.walkers.forEach((a, i) => {
       let rig = walkers.get(i)
       const type = i % cast.length
@@ -443,7 +476,7 @@ export function cityView(game, settings) {
         scene.add(rig.base)
       }
       rig.update(a, dt)
-      rig.base.position.y = 0.18
+      rig.base.position.y = pavementHeight(a.x, a.y) + 0.01
     })
     dashboard(game, shake.cam, pointer)
   }

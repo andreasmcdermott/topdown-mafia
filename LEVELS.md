@@ -19,11 +19,11 @@ Choose **City drive** on the main menu. The hotel is straight ahead. For a diffe
 | Enter or replay a job | E | X / Square |
 | Recover at the last stop | Backspace | Y / Triangle |
 
-You can drive over curbs and cut corners on the sidewalk. The red dot marks a rival patrolling the west side. Outrun the striped car, shove it into a wall, or drive straight to your next job. There is no time limit on the city streets.
+You can drive over curbs and cut corners on the sidewalk. Pedestrians jump clear of approaching cars and wait for the way to clear before walking back. The red dot marks a rival patrolling the west side. Outrun the striped car, shove it into a wall, or drive straight to your next job. There is no time limit on the city streets.
 
 The [city map](previews/PortMercy.jpg) shows the river, two bridges and five narrow lanes through blocks. The gold route sticks to main streets and updates if you take a shortcut. The upper edge of the minimap shows your district and the time of day. Your first three different wins bring sunset, dusk and night. Replaying a completed job leaves the lighting unchanged.
 
-To explore the east bank immediately, turn right at the first intersection, pass Pier 7, then turn left at the water. Take the next right over Union Bridge for Rail End and Union Station. For Ironworks and Motor Works, turn south at the water and cross Foundry Bridge instead. Both crossings are open from the start. Watch for the green streetcar on the north–south tracks. It rings at crossings and stops for cars in its path.
+To explore the east bank immediately, turn right at the first intersection, pass Pier 7, then turn left at the water. Take the next right over Union Bridge for Rail End and Union Station. For Ironworks and Motor Works, turn south at the water and cross Foundry Bridge instead. Both crossings are open from the start. From Pier 7 you can watch the [tugs leave a foamy wake](previews/TugWake.jpg) as they pass under Foundry Bridge. Watch for the green streetcar on the north–south tracks. It rings at crossings and stops for cars in its path.
 
 The three markers around the Bluebird are different ways into the same job. **S** starts you in front of the band, **K** starts in the kitchen and **A** starts in the back alley. Restart keeps your entrance. Clearing the club through any door reveals the Night Express at Union Station. Clear the train to reveal Mercy Bank on the west side of town.
 

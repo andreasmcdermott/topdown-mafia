@@ -716,7 +716,7 @@ function draw(now) {
         rest -= STEP
       }
       setMix('play', game.slow)
-      view.update(game.time - t, dt, pointer)
+      view.update(game.time - t, dt, pointer, game.map === city ? rest / STEP : undefined)
       if (game.status !== 'playing') {
         if (cityJob && game.status === 'won') driveSession.complete(cityJob)
         sound(game.status)

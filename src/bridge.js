@@ -207,9 +207,8 @@ export function tollBooth() {
   return o
 }
 
-export function vehicle(name, breakable = false, rival = false) {
+export function vehicle(name, breakable = false, rival = false, car = model(name)) {
   const group = new T.Group(),
-    car = model(name),
     wheels = [],
     lamps = new Map()
   group.add(car)

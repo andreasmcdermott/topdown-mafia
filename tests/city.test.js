@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CityDrive, blocks, bridges, channel, jobs, pavementHeight, river, route } from '../src/city.js'
+import {
+  CityDrive,
+  blocks,
+  bridges,
+  carPose,
+  channel,
+  jobs,
+  pavementHeight,
+  river,
+  route,
+} from '../src/city.js'
 import { STEP } from '../src/sim.js'
 
 function advance(game, seconds, input = {}) {
@@ -261,4 +271,81 @@ test('streetcar warns and stops for a car, respects the paused map and reverses 
   advance(g, 18)
   assert.equal(g.tram.dir, -1)
   assert.ok(g.tram.y < 60 && g.tram.y > 20)
+})
+
+function sidewalk() {
+  const g = openStreets()
+  const a = g.walkers.find((p) => p.block.id === 10)
+  const { x, y } = a.block
+  Object.assign(a, { x, y: y - 10.4, yaw: 0, next: 1, lookIn: 0 })
+  g.walkers = [a]
+  Object.assign(g.player, { x: x - 9, y: a.y, yaw: 0, vx: 18 })
+  return { g, a }
+}
+
+test('a pedestrian jumps clear of the car and returns to the same stretch of sidewalk', () => {
+  const { g, a } = sidewalk()
+  const { x, y, next, speed } = a
+  advance(g, 0.16, { gas: 1 })
+  assert.ok(a.dodge > 0 && a.y < y - 1, 'jump away from the park wall')
+  g.bigMap = true
+  const height = a.dodge
+  advance(g, 0.4)
+  assert.equal(a.dodge, height)
+  g.bigMap = false
+  advance(g, 0.34, { gas: 1 })
+  assert.ok(a.dodge === 0 && a.y < y - 2)
+  advance(g, 1.6)
+  assert.ok(!a.hop && a.x > x && Math.abs(a.y - y) < 0.1)
+  assert.equal(a.next, next)
+  assert.equal(a.speed, speed)
+})
+
+test('walkers ignore normal lane traffic and receding cars, but react to a reversing car', () => {
+  const { g, a } = sidewalk()
+  g.player.y -= 4.8
+  advance(g, 0.45, { gas: 1 })
+  assert.ok(!a.hop)
+  Object.assign(g.player, { x: a.x + 5, y: a.y, vx: 7 })
+  advance(g, 0.12)
+  assert.ok(!a.hop)
+  g.player.vx = -9
+  advance(g, 0.16, { brake: 1 })
+  assert.ok(a.dodge > 0)
+})
+
+test('walkers avoid jumping into passing traffic when the other side is a wall', () => {
+  const { g, a } = sidewalk()
+  // Another car will reach the landing point in the time it takes to jump.
+  const passing = { ...g.player, x: a.x - 4, y: a.y - 2.24, vx: 12.5 }
+  g.cars.push(passing)
+  g.tick({ gas: 1 })
+  assert.ok(!a.hop)
+  g.cars.pop()
+  advance(g, 0.1, { gas: 1 })
+  assert.ok(a.dodge > 0 && a.hop.dy < 0)
+})
+
+test('walkers wait for a stopped car to leave their landing approach', () => {
+  const { g, a } = sidewalk()
+  const { x, y } = a
+  advance(g, 0.2, { gas: 1 })
+  Object.assign(g.player, { x, y, vx: 0 })
+  advance(g, 2)
+  assert.ok(a.hop && a.speed === 0 && a.y < y - 2)
+  advance(g, 2, { gas: 1 })
+  assert.ok(!a.hop)
+})
+
+test('render poses move between ticks, wrap steering angles and snap to recovery', () => {
+  const g = openStreets()
+  const p = g.player
+  Object.assign(p, { x: 10, y: 2.8, vx: -12, yaw: Math.PI - 0.001 })
+  g.tick({ gas: 1, x: 1 })
+  const mid = carPose(p, 0.5, {})
+  assert.ok(mid.x < 10 && mid.x > p.x)
+  assert.ok(p.yaw < 0 && Math.abs(mid.yaw - Math.PI) < 0.03)
+  g.recover()
+  assert.equal(carPose(p, 0, {}).x, p.x)
+  assert.equal(carPose(p, 0, {}).yaw, p.yaw)
 })

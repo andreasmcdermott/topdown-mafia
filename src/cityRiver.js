@@ -59,6 +59,63 @@ function bridge(scene, y) {
   scene.add(group)
 }
 
+// Boat-local metres, with the bow at -3.9. Move the foam back at the tug's
+// speed so the crest follows the boat but individual flecks linger in the water.
+function wake() {
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { travel: { value: 0 } },
+    vertexShader: `
+      varying vec2 water;
+      void main() {
+        water = vec2(position.x, 7.0 - position.y);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec2 water;
+      uniform float travel;
+
+      float fleck(vec2 p) {
+        vec3 v = fract(vec3(p.xyx) * vec3(0.1031, 0.11369, 0.13787));
+        v += dot(v, v.yzx + 19.19);
+        return fract((v.x + v.y) * v.z);
+      }
+
+      void main() {
+        float aft = water.y + 3.9;
+        float stern = max(water.y - 3.7, 0.0);
+        float flow = water.y - travel;
+        float x = abs(water.x);
+        float side = sign(water.x);
+        // Two sizes of broken, angular foam on a skewed grid.
+        vec2 p = vec2(water.x * 5.5, flow * 4.0 + x * 1.4);
+        float grain = fleck(floor(p));
+        float chop = fleck(floor(p * 0.47 + vec2(0.0, travel * 0.18)));
+        float noise = grain * 0.45 + chop * 0.55;
+        float edge = x - (1.68 + aft * 0.22 + 0.11 * sin(flow * 2.3 + side));
+        float crest = abs(edge + (noise - 0.5) * 0.52);
+        float flank = (1.0 - smoothstep(0.04, 0.46, crest))
+          * smoothstep(0.0, 0.85, aft) * (1.0 - smoothstep(3.0, 21.0, aft));
+        float wash = (1.0 - smoothstep(0.26, 1.32 + stern * 0.16, x))
+          * smoothstep(3.55, 4.18, water.y) * (1.0 - smoothstep(0.0, 13.8, stern));
+        float curl = 0.5 + 0.5 * sin(flow * 3.4 + x * 3.1 + side * 0.7);
+        float swell = smoothstep(-1.9, -0.15, edge) * (1.0 - smoothstep(-0.18, 0.18, edge))
+          * smoothstep(0.0, 1.5, aft) * (1.0 - smoothstep(2.0, 20.0, aft));
+        float froth = max(flank, wash * (0.6 + curl * 0.52)) + swell * 0.21;
+        float white = smoothstep(0.7, 1.35, froth + noise * 0.89);
+        float alpha = clamp(froth * (0.28 + noise) + swell * 0.14 + white * 0.55, 0.0, 0.92);
+        if (froth < 0.02) discard;
+        gl_FragColor = vec4(mix(vec3(0.045, 0.31, 0.39), vec3(0.79, 0.97, 0.96), white), alpha);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const mesh = new T.Mesh(new T.PlaneGeometry(14, 22), material)
+  mesh.rotation.x = -Math.PI / 2
+  mesh.position.set(0, 0.16, 7)
+  return mesh
+}
+
 function tug(scene, x, direction) {
   const b = builder()
   b.box(0, 0, 0, 3.5, 7.8, 1.15, iron)
@@ -71,13 +128,14 @@ function tug(scene, x, direction) {
   b.tube(0, 1, 2.3, 0.56, 0.44, 0xe94b29)
   for (const s of [-1, 1]) {
     for (let i = -1; i <= 1; i++) b.tube(1.76 * s, 2.75 * i, 0.5, 0.39, 0.28, 0x192432)
-    for (let i = 0; i < 5; i++)
-      b.box(s * (1.88 + i * 0.36), 3 + i * 1.44, 0.11, 0.1, 1.16, 0.06, 0x78cacc, 'glow', s * 0.23)
   }
   const group = b.bake(false)
+  const foam = wake()
+  group.add(foam)
   group.rotation.y = direction > 0 ? Math.PI : 0
   scene.add(group)
   return (time) => {
+    foam.material.uniforms.travel.value = time * 3.6 + x
     group.position.set(x, -2.86 + 0.05 * Math.sin(time * 2), direction * (((time * 3.6 + x * 9) % 240) - 120))
   }
 }
@@ -121,7 +179,8 @@ export function waterfront(scene) {
     const x = Math.random() * 400 - 140,
       y = Math.random() * 244 - 122
     if (Math.abs(y) < 74 && banks.some(([lo, hi]) => x > lo && x < hi)) continue
-    water.box(
+    water.piece(
+      'flat',
       x,
       y,
       -2.86,
@@ -134,7 +193,17 @@ export function waterfront(scene) {
   for (let i = 0; i < 240; i++) {
     const x = river.left + 2 + Math.random() * (span - 4)
     const z = Math.random() * 182 - 91
-    water.box(x, z, -2.82, 0.28 + Math.random() * 1.26, 0.084, 0.019, i % 5 ? 0x26596b : 0x418b91, 'glow')
+    water.piece(
+      'flat',
+      x,
+      z,
+      -2.82,
+      0.28 + Math.random() * 1.26,
+      0.084,
+      0.019,
+      i % 5 ? 0x26596b : 0x418b91,
+      'glow',
+    )
   }
   const ripples = water.bake(false)
   scene.add(ripples)
